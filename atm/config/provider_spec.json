@@ -1,0 +1,44 @@
+{
+  "gemini": {
+    "max_concurrent": 4,
+    "requests_per_minute": 15,
+    "window_seconds": 60,
+    "timeout_seconds": 30
+  },
+  "claude": {
+    "max_concurrent": 4,
+    "requests_per_minute": 50,
+    "window_seconds": 60,
+    "timeout_seconds": 30
+  },
+  "openai": {
+    "max_concurrent": 6,
+    "requests_per_minute": 60,
+    "window_seconds": 60,
+    "timeout_seconds": 30
+  },
+  "deepseek": {
+    "max_concurrent": 4,
+    "requests_per_minute": 60,
+    "window_seconds": 60,
+    "timeout_seconds": 30
+  },
+  "kimi": {
+    "max_concurrent": 4,
+    "requests_per_minute": 60,
+    "window_seconds": 60,
+    "timeout_seconds": 30
+  },
+  "custom_llm": {
+    "max_concurrent": 6,
+    "requests_per_minute": 120,
+    "window_seconds": 60,
+    "timeout_seconds": 60
+  },
+  "default": {
+    "max_concurrent": 4,
+    "requests_per_minute": 30,
+    "window_seconds": 60,
+    "timeout_seconds": 30
+  }
+}

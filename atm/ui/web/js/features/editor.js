@@ -13,10 +13,14 @@ window.ATM.Editor = (function() {
     
     // TASK 5.3: Draft Persistence state
     let drafts = {}; // { entryId: draftTranslated }
+    let qaDebounceTimers = {};
+    let authoritativeErrors = {}; // { entryId: [errorFindings] }
 
     let searchDebounceTimer;
     let fetchController = null;
     
+    const t = (k, p) => (window.ATM.i18n ? window.ATM.i18n.t(k, p) : k);
+
     const validatePlaceholders = (original, translated) => {
         const regex = /(\{\d+\}|\[\d+\]|%\w+)/g;
         const origMatches = original.match(regex) || [];
@@ -59,14 +63,14 @@ window.ATM.Editor = (function() {
 
     // TASK 5.1 & 5.2: Unsaved changes tracking
     const hasUnsavedChanges = () => {
-        return Object.keys(drafts).length > 0;
+        return Boolean(currentGameId && Object.keys(drafts).length > 0);
     };
 
     const confirmDiscard = async () => {
         if (!hasUnsavedChanges()) return true;
         
         return new Promise((resolve) => {
-            const msg = window.ATM.i18n ? window.ATM.i18n.t('editor.confirm_discard', 'Bạn có thay đổi chưa lưu. Bạn muốn làm gì?') : 'You have unsaved changes. What would you like to do?';
+            const msg = t('editor.confirm_discard');
             if (window.ATM.Modals && window.ATM.Modals.confirmSave) {
                 window.ATM.Modals.confirmSave(msg).then(async (action) => {
                     if (action === 'save') {
@@ -145,7 +149,7 @@ window.ATM.Editor = (function() {
                 clearTimeout(searchDebounceTimer);
                 searchDebounceTimer = setTimeout(async () => {
                     if (hasUnsavedChanges()) {
-                        if (window.ATM.Toast) window.ATM.Toast.show(window.ATM.i18n.t('editor.search_draft_warning', 'Vui lòng lưu hoặc hủy thay đổi trước khi tìm kiếm'), 'warning');
+                        if (window.ATM.Toast) window.ATM.Toast.show(t('editor.search_draft_warning'), 'warning');
                         e.target.value = currentQuery;
                         return;
                     }
@@ -267,6 +271,13 @@ window.ATM.Editor = (function() {
                 }
             }
         } catch (e) {
+            if (e.name === 'AbortError') {
+                return; // Request was aborted due to user typing or navigation, silently return
+            }
+            const listEl = document.getElementById('editor-list');
+            if (listEl) {
+                while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+            }
             if (e.name !== 'NetworkError' && e.name !== '') {
                 console.error(e);
                 if (window.ATM.Toast) window.ATM.Toast.show(window.ATM.i18n.t("editor.error_load", "Error loading data"), true);
@@ -297,9 +308,16 @@ window.ATM.Editor = (function() {
         }
         try {
             const btn = document.getElementById('editor-run-qa-btn');
-            const originalText = btn.innerHTML;
-            btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;"></span> ' + (window.ATM.i18n.t('editor.qa_running') || '');
-            btn.disabled = true;
+            const originalChildren = btn ? Array.from(btn.childNodes) : [];
+            if (btn) {
+                const qaSpinner = document.createElement('span');
+                qaSpinner.className = 'spinner';
+                qaSpinner.style.width = '14px';
+                qaSpinner.style.height = '14px';
+                const qaText = document.createTextNode(' ' + ((window.ATM.i18n ? window.ATM.i18n.t('editor.qa_running') : null) || ''));
+                btn.replaceChildren(qaSpinner, qaText);
+                btn.disabled = true;
+            }
 
             const payload = entries.map(e => ({
                 id: e.id,
@@ -329,33 +347,36 @@ window.ATM.Editor = (function() {
                 const count = Object.keys(qaFindings).length;
                 if (window.ATM.Toast) {
                     if (count > 0) {
-                        const template = window.ATM.i18n ? window.ATM.i18n.t('editor.qa_found') : 'Phát hiện {count} lỗi QA!';
-                        const msg = template.replace('{count}', count);
+                        const msg = t('editor.qa_found', { count: count });
                         window.ATM.Toast.show(msg, "warning");
                     } else {
-                        const msg = window.ATM.i18n ? window.ATM.i18n.t('editor.qa_clean') : 'Tuyệt vời! Không phát hiện lỗi QA nào.';
+                        const msg = t('editor.qa_clean');
                         window.ATM.Toast.show(msg, "success");
                     }
                 }
             } else if (window.ATM.Toast) {
-                const i18n = window.ATM.i18n;
-                const errMsg = (res && res.code && i18n ? i18n.t(res.code) : null)
-                    || (res && res.error && i18n ? i18n.t(res.error) : null)
+                const errMsg = (res && res.code ? t(res.code) : null)
+                    || (res && res.error ? t(res.error) : null)
                     || (res ? res.error : null)
-                    || (i18n ? i18n.t('editor.qa_error') : "Lỗi khi chạy QA");
+                    || t('editor.qa_error');
                 window.ATM.Toast.show(errMsg, "error");
             }
-            btn.innerHTML = originalText;
-            btn.disabled = false;
+            if (btn) {
+                btn.replaceChildren(...originalChildren);
+                btn.disabled = false;
+            }
         } catch (e) {
             console.error("QA error:", e);
             if (window.ATM.Toast) {
-                const errMsg = window.ATM.i18n ? window.ATM.i18n.t('editor.qa_error') : "Lỗi khi chạy QA";
+                const errMsg = t('editor.qa_error');
                 window.ATM.Toast.show(`${errMsg}: ${e.message}`, "error");
             }
             const btn = document.getElementById('editor-run-qa-btn');
             if (btn) {
-                btn.innerHTML = '<span data-i18n="editor.run_qa">QA Scanner</span>';
+                const qaSpan = document.createElement('span');
+                qaSpan.setAttribute('data-i18n', 'editor.run_qa');
+                qaSpan.textContent = 'QA Scanner';
+                btn.replaceChildren(qaSpan);
                 if (window.ATM.i18n) window.ATM.i18n.updateDOM(btn);
                 btn.disabled = false;
             }
@@ -368,10 +389,22 @@ window.ATM.Editor = (function() {
             actionsEl.style.display = 'none';
             return;
         }
+
+        if (authoritativeErrors[entry.id] && authoritativeErrors[entry.id].length > 0) {
+            const err = authoritativeErrors[entry.id][0];
+            const msg = (err && err.message) ? err.message : t('editor.qa_error_blocked');
+            if (window.ATM.Toast) window.ATM.Toast.show(msg, "error");
+            return;
+        }
         
         try {
             inputEl.disabled = true;
-            saveBtn.innerHTML = '<span class="spinner" style="width:12px;height:12px;display:inline-block"></span>';
+            const spinner = document.createElement('span');
+            spinner.className = 'spinner';
+            spinner.style.width = '12px';
+            spinner.style.height = '12px';
+            spinner.style.display = 'inline-block';
+            saveBtn.replaceChildren(spinner);
             saveBtn.disabled = true;
             cancelBtn.disabled = true;
             
@@ -436,7 +469,7 @@ window.ATM.Editor = (function() {
                 window.ATM.Toast.show(e.message || window.ATM.i18n.t('editor.save_error'), true);
             }
         } finally {
-            saveBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+            saveBtn.replaceChildren(window.ATM.dom.svg('<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'));
             saveBtn.disabled = false;
             inputEl.disabled = false;
             cancelBtn.disabled = false;
@@ -458,14 +491,17 @@ window.ATM.Editor = (function() {
         
         const msgSpan = document.createElement('span');
         msgSpan.style.color = 'var(--danger)';
-        msgSpan.innerHTML = (window.ATM.i18n.t("editor.conflict_msg", "<strong>CONFLICT (Version {v})</strong>: Data changed elsewhere.")).replace('{v}', state.serverVersion);
+        const strong = document.createElement('strong');
+        strong.textContent = t('editor.conflict_title', { version: state.serverVersion });
+        const descText = document.createTextNode(t("editor.conflict_msg"));
+        msgSpan.replaceChildren(strong, descText);
         qaBox.appendChild(msgSpan);
         
         const diffBox = document.createElement('div');
         diffBox.style.background = 'var(--bg-base)';
         diffBox.style.padding = '6px';
         diffBox.style.borderRadius = '4px';
-        diffBox.style.color = 'var(--text-main)';
+        diffBox.style.color = 'var(--text-primary)';
         diffBox.textContent = state.serverTranslated;
         qaBox.appendChild(diffBox);
         
@@ -475,8 +511,9 @@ window.ATM.Editor = (function() {
         
         const keepMineBtn = document.createElement('button');
         keepMineBtn.className = 'btn-secondary';
-        keepMineBtn.textContent = window.ATM.i18n.t("editor.keep_mine", "Keep mine (Overwrite)");
-        keepMineBtn.onclick = () => {
+        keepMineBtn.setAttribute('data-i18n', 'editor.keep_mine');
+        keepMineBtn.textContent = t("editor.keep_mine");
+        keepMineBtn.addEventListener('click', () => {
             entry.version = state.serverVersion;
             delete conflictStates[entry.id];
             qaBox.remove();
@@ -485,12 +522,12 @@ window.ATM.Editor = (function() {
             rowEl.style.borderColor = 'var(--border-color)';
             rowEl.style.boxShadow = 'none';
             saveRow(entry, inputEl, rowEl, actionsEl, retryBtn, saveBtn, cancelBtn);
-        };
+        });
         
         const useNewBtn = document.createElement('button');
         useNewBtn.className = 'btn-primary';
         useNewBtn.textContent = window.ATM.i18n.t("editor.use_new", "Use new version");
-        useNewBtn.onclick = () => {
+        useNewBtn.addEventListener('click', () => {
             inputEl.value = state.serverTranslated;
             entry.translated = state.serverTranslated;
             entry.version = state.serverVersion;
@@ -504,7 +541,7 @@ window.ATM.Editor = (function() {
             rowEl.style.boxShadow = 'none';
             retryBtn.style.display = 'none';
             saveBtn.style.display = 'block';
-        };
+        });
         
         btnRow.appendChild(useNewBtn);
         btnRow.appendChild(keepMineBtn);
@@ -515,25 +552,43 @@ window.ATM.Editor = (function() {
     
     const saveBatchEdits = async () => {
         const itemsToUpdate = [];
+        let hasQaErrors = false;
         entries.forEach(entry => {
             const input = document.getElementById(`input-${entry.id}`);
             if (input && input.value !== entry.translated) {
-                itemsToUpdate.push({
-                    id: entry.id,
-                    translated: input.value,
-                    version: entry.version
-                });
+                if (authoritativeErrors[entry.id] && authoritativeErrors[entry.id].length > 0) {
+                    hasQaErrors = true;
+                } else {
+                    itemsToUpdate.push({
+                        id: entry.id,
+                        translated: input.value,
+                        version: entry.version
+                    });
+                }
             }
         });
+        
+        if (hasQaErrors && itemsToUpdate.length === 0) {
+            const msg = t('editor.qa_error_blocked');
+            if (window.ATM.Toast) window.ATM.Toast.show(msg, "error");
+            return;
+        }
         
         if (itemsToUpdate.length === 0) {
             return;
         }
         
         const saveBtn = document.getElementById('editor-master-save-btn');
-        const originalText = saveBtn.innerHTML;
-        saveBtn.innerHTML = '<span class="spinner" style="width:14px;height:14px;"></span> ' + window.ATM.i18n.t('editor.saving', 'Saving...');
-        saveBtn.disabled = true;
+        const originalChildren = saveBtn ? Array.from(saveBtn.childNodes) : [];
+        if (saveBtn) {
+            const masterSpinner = document.createElement('span');
+            masterSpinner.className = 'spinner';
+            masterSpinner.style.width = '14px';
+            masterSpinner.style.height = '14px';
+            const saveText = document.createTextNode(' ' + t('editor.saving'));
+            saveBtn.replaceChildren(masterSpinner, saveText);
+            saveBtn.disabled = true;
+        }
         
         try {
             const res = await window.ATM.api.post(`games/${encodeURIComponent(currentGameId)}/translations/batch-update`, {
@@ -569,8 +624,7 @@ window.ATM.Editor = (function() {
                 
                 if (conflicts.length > 0 || errors.length > 0) {
                     if (window.ATM.Toast) {
-                        const template = window.ATM.i18n ? window.ATM.i18n.t('editor.batch_save_partial') : 'Đã lưu {saved}. Bị lỗi/xung đột: {failed}. Vui lòng thử lại.';
-                        const msg = template.replace('{saved}', saved.length).replace('{failed}', conflicts.length + errors.length);
+                        const msg = t('editor.batch_save_partial', { saved: saved.length, failed: conflicts.length + errors.length });
                         window.ATM.Toast.show(msg, "warning");
                     }
                 }
@@ -580,10 +634,12 @@ window.ATM.Editor = (function() {
             }
         } catch (e) {
             console.error(e);
-            if (window.ATM.Toast) window.ATM.Toast.show(e.message || window.ATM.i18n.t("editor.network_error", "Network error or data conflict"), true);
+            if (window.ATM.Toast) window.ATM.Toast.show(e.message || t("editor.network_error"), "error");
         } finally {
-            saveBtn.innerHTML = originalText;
-            saveBtn.disabled = false;
+            if (saveBtn) {
+                saveBtn.replaceChildren(...originalChildren);
+                saveBtn.disabled = false;
+            }
         }
     };
 
@@ -681,18 +737,18 @@ window.ATM.Editor = (function() {
             
             const cancelBtn = document.createElement('button');
             cancelBtn.className = 'btn-delete heartbeat-neon-red';
-            cancelBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+            cancelBtn.replaceChildren(window.ATM.dom.svg('<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'));
             cancelBtn.style.padding = '8px';
             
             const retryBtn = document.createElement('button');
             retryBtn.className = 'btn-secondary heartbeat-neon-orange';
             retryBtn.style.display = 'none';
-            retryBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+            retryBtn.replaceChildren(window.ATM.dom.svg('<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>'));
             retryBtn.style.padding = '6px';
             
             const saveBtn = document.createElement('button');
             saveBtn.className = 'btn-success heartbeat-neon-green';
-            saveBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+            saveBtn.replaceChildren(window.ATM.dom.svg('<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'));
             saveBtn.style.padding = '8px';
             
             actions.appendChild(saveBtn);
@@ -721,18 +777,74 @@ window.ATM.Editor = (function() {
             });
             
             input.addEventListener('input', () => {
-                updateDraft(entry.id, input.value, entry.translated);
+                const currentVal = input.value;
+                updateDraft(entry.id, currentVal, entry.translated);
                 updateMasterButtons();
                 
-                const missing = validatePlaceholders(entry.original, input.value);
+                // 1. Instant Pre-flight Hint (0ms, subtle styling)
+                const missing = validatePlaceholders(entry.original, currentVal);
                 if (missing.length > 0) {
-                    validationBox.textContent = (window.ATM.i18n.t('editor.missing_vars', '⚠️ Warning: Missing vars {vars}')).replace('{vars}', missing.join(', '));
+                    validationBox.textContent = t('editor.preflight_hint', { vars: missing.join(', ') });
                     validationBox.style.display = 'block';
-                    input.style.borderColor = 'var(--danger)';
-                } else {
+                    validationBox.style.color = 'var(--text-muted, #94a3b8)';
+                    input.style.borderColor = 'var(--warning, #eab308)';
+                } else if (!authoritativeErrors[entry.id]) {
                     validationBox.style.display = 'none';
                     input.style.borderColor = 'var(--border-color)';
                 }
+
+                // 2. Authoritative Backend Validation (Debounced 500ms via /api/qa/validate)
+                if (qaDebounceTimers[entry.id]) {
+                    clearTimeout(qaDebounceTimers[entry.id]);
+                }
+                qaDebounceTimers[entry.id] = setTimeout(async () => {
+                    delete qaDebounceTimers[entry.id];
+                    try {
+                        const res = await window.ATM.api.post('qa/validate', {
+                            entries: [{
+                                id: entry.id,
+                                source: entry.original,
+                                original: entry.original,
+                                translated: currentVal
+                            }]
+                        });
+                        if (res && res.status === 'success' && res.data) {
+                            const findings = res.data[entry.id] || res.data[String(entry.id)] || [];
+                            const errors = findings.filter(f => (f.severity || '').toLowerCase() === 'error');
+                            const warnings = findings.filter(f => (f.severity || '').toLowerCase() !== 'error');
+
+                            if (errors.length > 0) {
+                                authoritativeErrors[entry.id] = errors;
+                                const defaultSevere = t('editor.qa_severe_error');
+                                validationBox.textContent = `❌ ${errors[0].message || defaultSevere}`;
+                                validationBox.style.display = 'block';
+                                validationBox.style.color = 'var(--danger, #ef4444)';
+                                input.style.borderColor = 'var(--danger, #ef4444)';
+                                saveBtn.disabled = true;
+                                saveBtn.title = errors[0].message;
+                            } else if (warnings.length > 0) {
+                                delete authoritativeErrors[entry.id];
+                                const defaultWarning = t('editor.qa_format_warning');
+                                validationBox.textContent = `⚠️ ${warnings[0].message || defaultWarning}`;
+                                validationBox.style.display = 'block';
+                                validationBox.style.color = 'var(--warning, #eab308)';
+                                input.style.borderColor = 'var(--warning, #eab308)';
+                                saveBtn.disabled = false;
+                                saveBtn.title = '';
+                            } else {
+                                delete authoritativeErrors[entry.id];
+                                if (missing.length === 0) {
+                                    validationBox.style.display = 'none';
+                                    input.style.borderColor = 'var(--border-color)';
+                                }
+                                saveBtn.disabled = false;
+                                saveBtn.title = '';
+                            }
+                        }
+                    } catch (err) {
+                        console.warn("Authoritative QA background check error:", err);
+                    }
+                }, 500);
             });
             
             input.addEventListener('blur', () => {
@@ -748,6 +860,13 @@ window.ATM.Editor = (function() {
                     saveRow(entry, input, row, actions, retryBtn, saveBtn, cancelBtn);
                 } else if (e.key === 'Escape') {
                     if (conflictStates[entry.id]) return;
+                    if (qaDebounceTimers[entry.id]) {
+                        clearTimeout(qaDebounceTimers[entry.id]);
+                        delete qaDebounceTimers[entry.id];
+                    }
+                    delete authoritativeErrors[entry.id];
+                    saveBtn.disabled = false;
+                    saveBtn.title = '';
                     
                     input.value = entry.translated;
                     updateDraft(entry.id, input.value, entry.translated);
@@ -759,6 +878,14 @@ window.ATM.Editor = (function() {
             });
             
             cancelBtn.addEventListener('click', () => {
+                if (qaDebounceTimers[entry.id]) {
+                    clearTimeout(qaDebounceTimers[entry.id]);
+                    delete qaDebounceTimers[entry.id];
+                }
+                delete authoritativeErrors[entry.id];
+                saveBtn.disabled = false;
+                saveBtn.title = '';
+
                 input.value = entry.translated;
                 updateDraft(entry.id, input.value, entry.translated);
                 actions.style.display = 'none';
@@ -830,10 +957,26 @@ window.ATM.Editor = (function() {
     };
 
     const close = () => {
+        if (fetchController) {
+            fetchController.abort();
+            fetchController = null;
+        }
         if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        Object.values(qaDebounceTimers).forEach(t => clearTimeout(t));
+        qaDebounceTimers = {};
+        authoritativeErrors = {};
         // We do not clear drafts here, so they are kept when user goes back and forth
         currentGameId = null;
     };
+
+    if (window.ATM.events) {
+        window.ATM.events.subscribe('lang:changed', () => {
+            if (currentGameId) {
+                renderList();
+                updateMasterButtons();
+            }
+        });
+    }
 
     return { init, open, close, confirmDiscard };
 })();

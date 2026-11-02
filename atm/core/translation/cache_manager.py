@@ -18,6 +18,7 @@ class TranslationCache:
     
     LEGACY_CATEGORY = "default"
     MANUAL_CATEGORY = "manual"
+    GLOSSARY_CATEGORY = "glossary"
     
     _instance = None
     _init_lock = threading.Lock()
@@ -57,6 +58,9 @@ class TranslationCache:
         """Run pruning in a background thread to avoid blocking startup."""
         def _prune():
             try:
+                # Skip write transactions if cache is completely empty
+                if self.repo.count() == 0:
+                    return
                 deleted = self.repo.prune_old_entries(days_old=30)
                 if deleted > 0:
                     logger.info(f"Auto-pruned {deleted} old translation cache entries.")
@@ -114,17 +118,19 @@ class TranslationCache:
                 logger.error(f"Failed to migrate legacy JSON cache: {e}")
 
     def get(self, source_lang: str, target_lang: str, text: str, category: str = LEGACY_CATEGORY) -> str | None:
-        """Return an exact contextual cache hit from SQLite."""
-        # Try specific category first
-        hit = self.repo.get(source_lang, target_lang, category, text)
-        if hit is not None:
-            return hit
-            
-        # Fallback to manual category
+        """Return an exact contextual cache hit from SQLite.
+        Manual user overrides (MANUAL_CATEGORY) and glossary terms (GLOSSARY_CATEGORY) take highest priority.
+        """
         if category != self.MANUAL_CATEGORY:
-            return self.repo.get(source_lang, target_lang, self.MANUAL_CATEGORY, text)
-            
-        return None
+            manual_hit = self.repo.get(source_lang, target_lang, self.MANUAL_CATEGORY, text)
+            if manual_hit is not None:
+                return manual_hit
+        if category not in (self.MANUAL_CATEGORY, self.GLOSSARY_CATEGORY):
+            glossary_hit = self.repo.get(source_lang, target_lang, self.GLOSSARY_CATEGORY, text)
+            if glossary_hit is not None:
+                return glossary_hit
+
+        return self.repo.get(source_lang, target_lang, category, text)
 
     def set(self, source_lang: str, target_lang: str, text: str, translated: str, category: str = LEGACY_CATEGORY) -> None:
         """Store one contextual exact-match translation."""
@@ -143,71 +149,16 @@ class TranslationCache:
             self.repo.set_batch(batch)
 
     def iter_entries(self) -> Iterator[tuple[str, str, str, str, str]]:
-        """Yield ``source, target, category, original, translated`` entries."""
-        with self.repo.transaction() as conn:
-            cursor = conn.execute("SELECT source_lang, target_lang, category, original, translated FROM cache")
-            while True:
-                rows = cursor.fetchmany(1000)
-                if not rows:
-                    break
-                for row in rows:
-                    yield row
+        """Yield ``source, target, category, original, translated`` entries without write lock."""
+        yield from self.repo.iter_all(chunk_size=1000)
 
     def save_to_disk(self) -> None:
         """No-op for SQLite, retained for backward compatibility."""
         pass
 
     def search(self, q: str, page: int = 1, limit: int = 50) -> dict:
-        """Search entries in SQLite with pagination."""
-        offset = (page - 1) * limit
-        q_like = f"%{q}%" if q else "%"
-        
-        with self.repo.transaction() as conn:
-            if q:
-                # Count total matching
-                cursor = conn.execute('''
-                    SELECT COUNT(*) FROM cache 
-                    WHERE original LIKE ? OR translated LIKE ?
-                ''', (q_like, q_like))
-                total = cursor.fetchone()[0]
-                
-                # Fetch page
-                cursor = conn.execute('''
-                    SELECT source_lang, target_lang, category, original, translated 
-                    FROM cache 
-                    WHERE original LIKE ? OR translated LIKE ?
-                    ORDER BY original, category, source_lang, target_lang
-                    LIMIT ? OFFSET ?
-                ''', (q_like, q_like, limit, offset))
-            else:
-                # Count total
-                cursor = conn.execute("SELECT COUNT(*) FROM cache")
-                total = cursor.fetchone()[0]
-                
-                # Fetch page
-                cursor = conn.execute('''
-                    SELECT source_lang, target_lang, category, original, translated 
-                    FROM cache 
-                    ORDER BY original, category, source_lang, target_lang
-                    LIMIT ? OFFSET ?
-                ''', (limit, offset))
-                
-            items = []
-            for row in cursor.fetchall():
-                items.append({
-                    "source_lang": row[0],
-                    "target_lang": row[1],
-                    "category": row[2],
-                    "original": row[3],
-                    "translated": row[4]
-                })
-                
-        return {
-            "items": items,
-            "total": total,
-            "page": page,
-            "limit": limit
-        }
+        """Search entries in SQLite with pagination and wildcard escaping without write lock."""
+        return self.repo.search(q=q, page=page, limit=limit)
 
     def clear(self, keep_count: int | None = None, clear_game_lines: bool = False) -> None:
         """Clear the cache, optionally keeping `keep_count` newest entries globally."""

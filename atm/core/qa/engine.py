@@ -8,18 +8,9 @@ class QAEngine:
 
     def extract_protected_tokens(self, text: str) -> List[str]:
         """Extract tokens that MUST be preserved."""
-        tokens = []
-        # \n
-        tokens.extend(re.findall(r'\\n|\n', text))
-        # [Player], [Var1]
-        tokens.extend(re.findall(r'\[[^\]]+\]', text))
-        # {0}, {1}
-        tokens.extend(re.findall(r'\{\d+\}', text))
-        # <color=#...>, </color>
-        tokens.extend(re.findall(r'<[^>]+>', text))
-        # \c[1], \v[1] - RPG Maker style
-        tokens.extend(re.findall(r'\\[a-zA-Z]\[\d+\]', text))
-        return sorted(tokens)
+        from atm.core.translation.placeholders import PlaceholderManager
+        _, placeholders = PlaceholderManager.protect(text or "")
+        return sorted([p.value for p in placeholders])
 
     def is_token_invariant_preserved(self, source: str, suggestion: str) -> bool:
         """Ensure all protected tokens in source exist exactly in suggestion."""
@@ -77,7 +68,8 @@ class QAEngine:
         for entry in entries:
             if not isinstance(entry, dict) or "id" not in entry:
                 continue
-            f = self.review_entry(entry.get("source"), entry.get("translated"))
+            src = entry.get("source") if entry.get("source") is not None else entry.get("original")
+            f = self.review_entry(src, entry.get("translated"))
             if f:
                 results[str(entry["id"])] = f
         return results

@@ -13,7 +13,7 @@ window.ATM.Theme = (function() {
         init: () => {
             // Đồng bộ UI với trạng thái đã load từ <head>
             const settings = window.ATM.store.get('atm_settings', {});
-            const isDark = (typeof serverDarkMode !== 'undefined') ? serverDarkMode : (settings.dark_mode !== false);
+            const isDark = settings.dark_mode !== false;
             applyTheme(isDark);
 
             // Gắn event listener cho toggle

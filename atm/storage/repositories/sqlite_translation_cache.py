@@ -2,12 +2,16 @@ import sqlite3
 import time
 import contextlib
 import threading
-from typing import Optional, List
+from typing import Optional, List, Iterator, Dict, Any
 
 
 from atm.utils.logger import get_logger
 
 logger = get_logger(__name__, "launcher.log")
+
+def _escape_like(text: str) -> str:
+    """Escape các ký tự đặc biệt của LIKE trong SQLite với ESCAPE '\\'."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 class SQLiteTranslationCache:
     """Thread-safe SQLite repository for translation cache with WAL and busy_timeout."""
@@ -19,6 +23,11 @@ class SQLiteTranslationCache:
 
     def _get_connection(self) -> sqlite3.Connection:
         conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            try:
+                conn.total_changes
+            except (sqlite3.ProgrammingError, sqlite3.OperationalError):
+                conn = None
         if conn is None:
             c = sqlite3.connect(self.db_path, timeout=30.0, check_same_thread=False, isolation_level=None)
             c.execute("PRAGMA auto_vacuum=FULL;")
@@ -31,12 +40,18 @@ class SQLiteTranslationCache:
     @contextlib.contextmanager
     def transaction(self):
         conn = self._get_connection()
+        began = False
         try:
             conn.execute("BEGIN IMMEDIATE;")
+            began = True
             yield conn
             conn.execute("COMMIT;")
         except Exception:
-            conn.execute("ROLLBACK;")
+            if began:
+                try:
+                    conn.execute("ROLLBACK;")
+                except sqlite3.Error as rb_err:
+                    logger.debug("Rollback error suppressed: %s", rb_err)
             raise
 
     def _init_db(self):
@@ -56,6 +71,7 @@ class SQLiteTranslationCache:
             ''')
             # Thêm index cho last_accessed_at để dọn dẹp nhanh hơn
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_accessed ON cache(last_accessed_at)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_original ON cache(original)")
 
     def get(self, source_lang: str, target_lang: str, category: str, original: str, debounce_seconds: float = 300.0) -> Optional[str]:
         # Avoid explicit transaction block for SELECT to prevent SQLite from creating 
@@ -160,8 +176,11 @@ class SQLiteTranslationCache:
 
         conn = sqlite3.connect(self.db_path, timeout=30.0, isolation_level=None)
         try:
-            conn.execute("VACUUM")
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            try:
+                conn.execute("VACUUM")
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.OperationalError as e:
+                logger.warning(f"Non-critical cache maintenance warning (VACUUM/checkpoint): {e}")
         finally:
             conn.close()
 
@@ -173,12 +192,14 @@ class SQLiteTranslationCache:
 
     def invalidate_by_term(self, source_lang: str, target_lang: str, term: str) -> int:
         """Xóa các bản dịch chứa term (từ vựng) bị thay đổi trong Glossary."""
+        if not isinstance(term, str) or not term.strip():
+            return 0
+        pattern = f"%{_escape_like(term)}%"
         with self.transaction() as conn:
-            # Dùng %term% để tìm chuỗi con. SQLite LIKE mặc định không phân biệt hoa thường với ASCII.
             cursor = conn.execute("""
                 DELETE FROM cache
-                WHERE source_lang = ? AND target_lang = ? AND original LIKE ?
-            """, (source_lang, target_lang, f'%{term}%'))
+                WHERE source_lang = ? AND target_lang = ? AND original LIKE ? ESCAPE '\\'
+            """, (source_lang, target_lang, pattern))
             return cursor.rowcount
 
     def batch_invalidate_by_terms(self, source_lang: str, target_lang: str, terms: list) -> int:
@@ -191,19 +212,20 @@ class SQLiteTranslationCache:
         Returns:
             Number of rows deleted
         """
-        if not terms:
+        valid_terms = [t.strip() for t in terms if isinstance(t, str) and t.strip()]
+        if not valid_terms:
             return 0
             
         total_deleted = 0
         CHUNK_SIZE = 500
         with self.transaction() as conn:
-            for i in range(0, len(terms), CHUNK_SIZE):
-                chunk = terms[i:i + CHUNK_SIZE]
-                like_clauses = " OR ".join(["original LIKE ?" for _ in chunk])
+            for i in range(0, len(valid_terms), CHUNK_SIZE):
+                chunk = valid_terms[i:i + CHUNK_SIZE]
+                like_clauses = " OR ".join(["original LIKE ? ESCAPE '\\'" for _ in chunk])
                 query = f"DELETE FROM cache WHERE source_lang = ? AND target_lang = ? AND ({like_clauses})"
                 
                 params = [source_lang, target_lang]
-                params.extend([f"%{term}%" for term in chunk])
+                params.extend([f"%{_escape_like(term)}%" for term in chunk])
                 
                 cursor = conn.execute(query, params)
                 total_deleted += cursor.rowcount
@@ -224,3 +246,61 @@ class SQLiteTranslationCache:
                 cursor = conn.execute(query, chunk)
                 total_deleted += cursor.rowcount
         return total_deleted
+
+    def iter_all(self, chunk_size: int = 1000) -> Iterator[tuple[str, str, str, str, str]]:
+        """Duyệt toàn bộ cache mà không giữ write transaction lock."""
+        conn = self._get_connection()
+        cursor = conn.execute("SELECT source_lang, target_lang, category, original, translated FROM cache")
+        while True:
+            rows = cursor.fetchmany(chunk_size)
+            if not rows:
+                break
+            for row in rows:
+                yield row
+
+    def search(self, q: str, page: int = 1, limit: int = 50) -> Dict[str, Any]:
+        """Tìm kiếm cache hỗ trợ phân trang và escape wildcard mà không giữ write transaction."""
+        offset = (page - 1) * limit
+        conn = self._get_connection()
+        if q:
+            q_like = f"%{_escape_like(q)}%"
+            cursor = conn.execute('''
+                SELECT COUNT(*) FROM cache 
+                WHERE (original LIKE ? ESCAPE '\\') OR (translated LIKE ? ESCAPE '\\')
+            ''', (q_like, q_like))
+            total = cursor.fetchone()[0]
+            
+            cursor = conn.execute('''
+                SELECT source_lang, target_lang, category, original, translated 
+                FROM cache 
+                WHERE (original LIKE ? ESCAPE '\\') OR (translated LIKE ? ESCAPE '\\')
+                ORDER BY original, category, source_lang, target_lang
+                LIMIT ? OFFSET ?
+            ''', (q_like, q_like, limit, offset))
+        else:
+            cursor = conn.execute("SELECT COUNT(*) FROM cache")
+            total = cursor.fetchone()[0]
+            
+            cursor = conn.execute('''
+                SELECT source_lang, target_lang, category, original, translated 
+                FROM cache 
+                ORDER BY original, category, source_lang, target_lang
+                LIMIT ? OFFSET ?
+            ''', (limit, offset))
+            
+        items = []
+        for row in cursor.fetchall():
+            items.append({
+                "source_lang": row[0],
+                "target_lang": row[1],
+                "category": row[2],
+                "original": row[3],
+                "translated": row[4]
+            })
+            
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "limit": limit
+        }

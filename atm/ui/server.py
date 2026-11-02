@@ -30,6 +30,9 @@ class ATMHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/api/'):
             self._handle_api_get()
+        elif self.path == '/favicon.ico':
+            self.send_response(204)
+            self.end_headers()
         else:
             self._serve_static()
 
@@ -109,15 +112,13 @@ class ATMHandler(BaseHTTPRequestHandler):
             self._json_response(self.api.get_game_translations(game_id, page, limit, q_str))
         elif parsed_path == '/api/data/stats':
             self._json_response(self.api.get_data_stats())
-        elif self.path.startswith('/api/engines/coverage'):
-            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            game_id = query.get('game_id', [''])[0]
-            self._json_response(self.api.get_coverage(game_id))
         elif self.path.startswith('/api/glossary/export'):
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             game_id = query.get('game_id', [''])[0]
             format_type = query.get('format', ['csv'])[0]
             self._json_response(self.api.export_glossary(game_id, format_type))
+        elif parsed_path == '/api/system/admin-status':
+            self._json_response(self.api.is_admin())
         else:
             self._json_response({"error": "Not found"}, 404)
 
@@ -158,6 +159,11 @@ class ATMHandler(BaseHTTPRequestHandler):
             self._json_response({"status": "shutting_down"})
             return
 
+        elif route_path == '/api/system/restart-as-admin':
+            result = self.api.restart_as_admin()
+            self._json_response(result)
+            return
+
         if route_path == '/api/games/add':
             result = self.api.add_game()
             self._json_response(result or {"status": "cancelled"})
@@ -168,10 +174,6 @@ class ATMHandler(BaseHTTPRequestHandler):
 
         elif route_path == '/api/games/stop':
             result = self.api.stop_game(body.get('game_id', ''))
-            self._json_response(result)
-            
-        elif route_path == '/api/games/fix-path':
-            result = self.api.fix_unicode_path(body.get('game_id', ''))
             self._json_response(result)
             
         elif route_path == '/api/games/sync':
@@ -206,7 +208,7 @@ class ATMHandler(BaseHTTPRequestHandler):
             result = self.api.play_game(body.get('game_id', ''), vanilla=bool(body.get('vanilla', False)))
             self._json_response(result)
 
-        elif route_path == '/api/cache/qa-review':
+        elif route_path in ('/api/cache/qa-review', '/api/qa/validate'):
             result = self.api.review_qa(body.get('entries', []))
             self._json_response(result)
 
@@ -288,6 +290,38 @@ class ATMHandler(BaseHTTPRequestHandler):
             )
             self._json_response(result)
 
+        elif route_path == '/api/games/install-mod' or (route_path.startswith('/api/games/') and route_path.endswith('/install-mod')):
+            g_id = body.get('game_id', '')
+            if not g_id and route_path.startswith('/api/games/') and route_path.endswith('/install-mod'):
+                parts = route_path.split('/')
+                if len(parts) >= 4:
+                    g_id = parts[3]
+            result = self.api.install_persistent_mod(g_id)
+            self._json_response(result)
+
+        elif route_path == '/api/games/revert-mod' or (route_path.startswith('/api/games/') and route_path.endswith('/revert-mod')):
+            g_id = body.get('game_id', '')
+            if not g_id and route_path.startswith('/api/games/') and route_path.endswith('/revert-mod'):
+                parts = route_path.split('/')
+                if len(parts) >= 4:
+                    g_id = parts[3]
+            result = self.api.uninstall_persistent_mod(g_id)
+            self._json_response(result)
+
+        elif route_path == '/api/games/self-heal' or (route_path.startswith('/api/games/') and route_path.endswith('/self-heal')):
+            g_id = body.get('game_id', '')
+            if not g_id and route_path.startswith('/api/games/') and route_path.endswith('/self-heal'):
+                parts = route_path.split('/')
+                if len(parts) >= 4:
+                    g_id = parts[3]
+            result = self.api.self_heal_game(g_id)
+            self._json_response(result)
+
+        elif route_path == '/api/games/fix-unicode-path':
+            g_id = body.get('game_id', '')
+            result = self.api.fix_game_unicode_path(g_id)
+            self._json_response(result)
+
 
 
         elif route_path == '/api/data/clear':
@@ -308,12 +342,6 @@ class ATMHandler(BaseHTTPRequestHandler):
         elif route_path == '/api/data/open_folder':
             result = self.api.open_data_folder()
             self._json_response(result)
-
-        elif route_path in ('/api/jobs/extract', '/api/engines/extract'):
-            self._json_response(self.api.extract_offline(body.get('game_id', '')))
-
-        elif route_path in ('/api/jobs/patch', '/api/engines/patch'):
-            self._json_response(self.api.patch_offline(body.get('game_id', '')))
 
         else:
             self._json_response({"error": "Not found"}, 404)
@@ -365,12 +393,6 @@ class ATMHandler(BaseHTTPRequestHandler):
                 import re, time
                 html_str = content.decode('utf-8')
                 html_str = re.sub(r'\?v=\d+', f'?v={int(time.time())}', html_str)
-                try:
-                    s_conf = self.api.settings_repo.load()
-                    is_dark = "true" if s_conf.dark_mode else "false"
-                    html_str = html_str.replace('/*__SERVER_DARK_MODE__*/', f'var serverDarkMode = {is_dark};')
-                except Exception:
-                    pass
                 content = html_str.encode('utf-8')
                 
             self.send_response(200)
@@ -439,9 +461,47 @@ class ATMServer(ThreadingHTTPServer):
         else:
             super().handle_error(request, client_address)
 
+
+class FastAPIUvicornServer:
+    """Wrapper adapting Uvicorn server to the ThreadingHTTPServer interface (serve_forever / shutdown)."""
+    def __init__(self, app, port: int, host: str = "127.0.0.1"):
+        import uvicorn
+        self.port = port
+        self.host = host
+        self.app = app
+        self.config = uvicorn.Config(
+            app,
+            host=host,
+            port=port,
+            log_level="warning",
+            loop="asyncio",
+            access_log=False
+        )
+        self.server = uvicorn.Server(self.config)
+        self.daemon_threads = True
+
+    def serve_forever(self):
+        self.server.run()
+
+    def shutdown(self):
+        self.server.should_exit = True
+
+
 def create_server(port, api):
-    """Tạo HTTP server với API backend đã khởi tạo."""
+    """Tạo HTTP server với API backend đã khởi tạo (Hỗ trợ Feature Toggle ATM_USE_FASTAPI)."""
     ATMHandler.api = api
+    use_fastapi = os.environ.get("ATM_USE_FASTAPI", "1").strip().lower() not in ("0", "false", "no")
+    if use_fastapi:
+        try:
+            from atm.ui.fastapi_app import create_fastapi_app
+            app = create_fastapi_app(api)
+            logger.info(f"Initializing modern FastAPI/Uvicorn server on port {port}")
+            return FastAPIUvicornServer(app, port)
+        except Exception as e:
+            logger.error(f"Failed to initialize FastAPI server, falling back to ThreadingHTTPServer: {e}", exc_info=True)
+
+    logger.info(f"Initializing legacy ThreadingHTTPServer on port {port}")
     server = ATMServer(('127.0.0.1', port), ATMHandler)
     server.daemon_threads = True
     return server
+

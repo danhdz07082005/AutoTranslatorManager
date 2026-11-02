@@ -29,14 +29,17 @@ window.ATM.core = window.ATM.core || {};
         });
     }
 
+    function clearWorkspaceIfLeaving() {
+        sessionStorage.removeItem('atm_current_workspace');
+        if (window.ATM.Workspace && typeof window.ATM.Workspace.cleanup === 'function') {
+            window.ATM.Workspace.cleanup();
+        }
+    }
+
     window.ATM.navigation = {
         showLibrary: function() {
             showSection('library-view');
-            // Clear workspace state
-            sessionStorage.removeItem('atm_current_workspace');
-            if (window.ATM.Workspace && typeof window.ATM.Workspace.cleanup === 'function') {
-                window.ATM.Workspace.cleanup();
-            }
+            clearWorkspaceIfLeaving();
             if (window.ATM.Games && typeof window.ATM.Games.refreshAllCardsSyncState === 'function') {
                 window.ATM.Games.refreshAllCardsSyncState();
             }
@@ -52,14 +55,17 @@ window.ATM.core = window.ATM.core || {};
         },
         
         showSettings: function() {
+            clearWorkspaceIfLeaving();
             showSection('settings-view');
         },
         
         showData: function() {
+            clearWorkspaceIfLeaving();
             showSection('data-view');
         },
         
         showMarketplace: function() {
+            clearWorkspaceIfLeaving();
             showSection('marketplace-view');
         }
     };

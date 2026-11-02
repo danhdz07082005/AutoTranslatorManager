@@ -77,10 +77,9 @@ window.ATM.store = {
         NetworkError,
         BackendError,
         
-        async get(endpoint, options = {}) {
+        async request(endpoint, options = {}) {
             try {
-                const sep = endpoint.includes('?') ? '&' : '?';
-                const url = `/api/${endpoint}${sep}t=${Date.now()}`;
+                const url = endpoint.startsWith('/') ? endpoint : `/api/${endpoint}`;
                 const response = await fetchWithTimeout(url, options);
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({}));
@@ -118,49 +117,21 @@ window.ATM.store = {
             }
         },
 
-        async post(endpoint, data = {}, options = {}) {
-            try {
-                const response = await fetchWithTimeout(`/api/${endpoint}`, {
-                    ...options,
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                
-                if (!response.ok) {
-                    const errorData = await response.json().catch(() => ({}));
-                    const i18n = window.ATM.i18n;
-                    const params = errorData.params || { error: errorData.error || '' };
-                    const localizedMsg = (errorData.code && i18n ? i18n.t(errorData.code, params) : null)
-                        || (errorData.error && i18n ? i18n.t(errorData.error, params) : null)
-                        || errorData.error
-                        || `HTTP Error: ${response.status}`;
-                    const err = new BackendError(localizedMsg, response.status, errorData.code);
-                    err.data = errorData;
-                    throw err;
-                }
-                const resData = await response.json();
-                if (resData.status === 'error') {
-                    const i18n = window.ATM.i18n;
-                    const params = resData.params || { error: resData.error || '' };
-                    const localizedMsg = (resData.code && i18n ? i18n.t(resData.code, params) : null)
-                        || (resData.error && i18n ? i18n.t(resData.error, params) : null)
-                        || resData.error
-                        || (i18n ? i18n.t('toast.server_error') : 'Server error');
-                    const err = new BackendError(localizedMsg, response.status, resData.code);
-                    err.data = resData;
-                    throw err;
-                }
-                return resData;
-            } catch (error) {
-                if (error.name === 'AbortError') {
-                    if (options.signal && options.signal.aborted) {
-                        throw error;
-                    }
-                    throw new NetworkError("Request timed out.");
-                }
-                throw error;
-            }
+        get(endpoint, options = {}) {
+            const sep = endpoint.includes('?') ? '&' : '?';
+            return this.request(`/api/${endpoint}${sep}t=${Date.now()}`, {
+                ...options,
+                method: 'GET'
+            });
+        },
+
+        post(endpoint, data = {}, options = {}) {
+            return this.request(`/api/${endpoint}`, {
+                ...options,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+                body: JSON.stringify(data)
+            });
         }
     };
 })();

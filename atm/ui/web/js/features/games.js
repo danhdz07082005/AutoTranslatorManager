@@ -14,10 +14,24 @@ window.ATM.Games = (function() {
     let isSelectionMode = false;
     const selectedGameIds = new Set();
 
+    // Play icon SVG constant - hoisted to module scope to avoid ReferenceError in updateCardPartial
+    const PLAY_ICON_SVG =
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" ' +
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+        'stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">' +
+        '<line x1="6" y1="12" x2="10" y2="12"></line>' +
+        '<line x1="8" y1="10" x2="8" y2="14"></line>' +
+        '<line x1="15" y1="13" x2="15.01" y2="13"></line>' +
+        '<line x1="18" y1="11" x2="18.01" y2="11"></line>' +
+        '<rect x="2" y="6" width="20" height="12" rx="2"></rect>' +
+        '</svg>';
+
     const getContainer = () => document.getElementById(containerId);
 
+    const t = (key, paramsOrFallback = {}, maybeParams = {}) => 
+        window.ATM.i18n ? window.ATM.i18n.t(key, paramsOrFallback, maybeParams) : (typeof paramsOrFallback === 'string' ? paramsOrFallback : key);
+
     function updateSelectionUI() {
-        const t = (key, fallback) => window.ATM.i18n ? window.ATM.i18n.t(key, fallback) : fallback;
         const textDeleteSelected = document.getElementById('games-delete-selected-text');
         const btnDeleteSelected = document.getElementById('games-delete-selected-btn');
         const textSelectAll = document.getElementById('games-select-all-text');
@@ -26,16 +40,16 @@ window.ATM.Games = (function() {
         const count = selectedGameIds.size;
 
         if (textDeleteSelected) {
-            textDeleteSelected.textContent = t('games.btn_delete_selected', 'Xóa ({count})').replace('{count}', count);
+            textDeleteSelected.textContent = t('games.btn_delete_selected', { count });
         }
         if (btnDeleteSelected) {
             btnDeleteSelected.disabled = (count === 0);
         }
         if (textSelectAll) {
             if (totalCards > 0 && count === totalCards) {
-                textSelectAll.textContent = t('games.btn_deselect_all', 'Bỏ chọn tất cả');
+                textSelectAll.textContent = t('games.btn_deselect_all');
             } else {
-                textSelectAll.textContent = t('games.btn_select_all', 'Chọn tất cả');
+                textSelectAll.textContent = t('games.btn_select_all');
             }
         }
     }
@@ -119,7 +133,6 @@ window.ATM.Games = (function() {
     async function handleBatchDelete() {
         if (selectedGameIds.size === 0) return;
         const count = selectedGameIds.size;
-        const t = (key, fallback) => window.ATM.i18n ? window.ATM.i18n.t(key, fallback) : fallback;
         const ids = Array.from(selectedGameIds);
 
         const btnDeleteSelected = document.getElementById('games-delete-selected-btn');
@@ -143,11 +156,8 @@ window.ATM.Games = (function() {
 
         totalSizeMb = Math.round(totalSizeMb * 100) / 100;
 
-        const msgTemplate = t('games.delete_multiple_confirm', 'Bạn có chắc chắn muốn xóa {count} game đã chọn? (Sẽ hoàn nguyên file game về nguyên bản)');
-        const msg = msgTemplate.replace('{count}', count);
-
-        const cbLabelTemplate = t('card.delete_purge_data', 'Xóa vĩnh viễn dữ liệu dịch (Giải phóng ~{size}MB Database). Nếu không tích, dữ liệu sẽ được giữ lại để phục hồi sau này.');
-        const cbLabel = cbLabelTemplate.replace('{size}', totalSizeMb);
+        const msg = t('games.delete_multiple_confirm', { count });
+        const cbLabel = t('card.delete_purge_data', { size: totalSizeMb });
 
         const result = await window.ATM.Modals.confirm(msg, { checkboxLabel: cbLabel });
         if (!result || !result.agreed) {
@@ -163,6 +173,9 @@ window.ATM.Games = (function() {
                 localStorage.removeItem('atm_needs_sync_' + gameId);
                 const card = document.getElementById(`card-${gameId}`);
                 if (card) card.remove();
+                if (window.ATM.events) {
+                    window.ATM.events.publish('game:deleted', { gameId, purgeData: result.checked });
+                }
                 successCount++;
             } catch (err) {
                 console.error(`Failed to delete game ${gameId}`, err);
@@ -171,7 +184,7 @@ window.ATM.Games = (function() {
 
         exitSelectionMode();
 
-        const successMsg = t('games.delete_multiple_success', 'Đã xóa thành công {count} game').replace('{count}', successCount);
+        const successMsg = t('games.delete_multiple_success', { count: successCount });
         if (window.ATM.Toast) {
             window.ATM.Toast.show(successMsg, 'success');
         }
@@ -193,8 +206,8 @@ window.ATM.Games = (function() {
     }
 
     function getEngineOptions() {
-        const readyText = window.ATM.i18n ? window.ATM.i18n.t('games.engine_ready', 'Sẵn sàng') : 'Sẵn sàng';
-        const noKeyText = window.ATM.i18n ? window.ATM.i18n.t('games.engine_no_key', 'Chưa có Key') : 'Chưa có Key';
+        const readyText = t('games.engine_ready');
+        const noKeyText = t('games.engine_no_key');
 
         return [
             { value: 'google', text: `Google Translate [✓ ${readyText}]` },
@@ -222,12 +235,14 @@ window.ATM.Games = (function() {
             engineSel.classList.add('needs-key');
             if (btnStart && card.dataset.state !== 'TRANSLATING') {
                 btnStart.classList.add('needs-key');
-                btnStart.title = window.ATM.i18n ? window.ATM.i18n.t('games.engine_warning_tooltip', 'Cần cấu hình API Key trong Cài đặt để sử dụng') : 'Cần cấu hình API Key trong Cài đặt để sử dụng';
+                btnStart.setAttribute('data-i18n-title', 'games.engine_warning_tooltip');
+                btnStart.title = t('games.engine_warning_tooltip');
             }
             if (!warningEl) {
                 warningEl = document.createElement('div');
                 warningEl.className = 'engine-key-warning';
-                warningEl.textContent = window.ATM.i18n ? `⚠️ ${window.ATM.i18n.t('games.engine_warning_tooltip', 'Cần cấu hình API Key')}` : '⚠️ Cần cấu hình API Key';
+                warningEl.setAttribute('data-i18n', 'games.engine_warning_tooltip');
+                warningEl.textContent = `⚠️ ${t('games.engine_warning_tooltip')}`;
                 const parent = engineSel.parentNode;
                 if (parent) parent.appendChild(warningEl);
             }
@@ -276,24 +291,14 @@ window.ATM.Games = (function() {
     }
     
     function updateCardSyncState(gameId, needsSync) {
+        if (needsSync) {
+            localStorage.setItem('atm_needs_sync_' + gameId, 'true');
+        } else {
+            localStorage.removeItem('atm_needs_sync_' + gameId);
+        }
         const card = document.getElementById(`card-${gameId}`);
         if (!card) return;
-        const t = (key, fallback) => window.ATM.i18n ? window.ATM.i18n.t(key, fallback) : fallback;
-        const btnStart = card.querySelector('.btn-action-start');
-
-        if (needsSync) {
-            if (btnStart && card.dataset.state !== 'TRANSLATING') {
-                btnStart.classList.remove('btn-start', 'btn-success', 'btn-secondary');
-                btnStart.classList.add('btn-delete', 'heartbeat-neon-red');
-                btnStart.textContent = t('games.btn_sync', 'Đồng bộ & Dịch');
-                btnStart.removeAttribute('data-i18n');
-            }
-        } else {
-            if (btnStart) {
-                btnStart.classList.remove('heartbeat-neon-red');
-                updateCardPartial(card, card.dataset.state, 0);
-            }
-        }
+        updateCardPartial(card, card.dataset.state || 'READY', parseFloat(card.dataset.percent || '0'));
     }
 
     function refreshAllCardsSyncState() {
@@ -303,8 +308,7 @@ window.ATM.Games = (function() {
         cards.forEach(card => {
             const gameId = card.dataset.gameId;
             if (!gameId) return;
-            const needsSync = localStorage.getItem('atm_needs_sync_' + gameId) === 'true';
-            updateCardSyncState(gameId, needsSync);
+            updateCardPartial(card, card.dataset.state || 'READY', parseFloat(card.dataset.percent || '0'));
         });
     }
 
@@ -409,6 +413,26 @@ window.ATM.Games = (function() {
             const gameId = card.dataset.gameId;
             const action = btn.dataset.action;
 
+            if (action === 'toggle-more-menu') {
+                e.stopPropagation();
+                const moreMenu = card.querySelector('.card-more-menu');
+                const moreBtn = card.querySelector('.btn-card-more');
+                if (moreMenu) {
+                    const isOpen = moreMenu.style.display === 'flex';
+                    document.querySelectorAll('.card-more-menu').forEach(m => m.style.display = 'none');
+                    document.querySelectorAll('.btn-card-more').forEach(b => b.classList.remove('active'));
+                    if (!isOpen) {
+                        moreMenu.style.display = 'flex';
+                        if (moreBtn) moreBtn.classList.add('active');
+                    }
+                }
+                return;
+            }
+
+            // Close card more menus on action
+            document.querySelectorAll('.card-more-menu').forEach(m => m.style.display = 'none');
+            document.querySelectorAll('.btn-card-more').forEach(b => b.classList.remove('active'));
+
             // Handle Action Start/Pause
             if (action === 'start') {
                 handleStartStop(gameId, card);
@@ -416,6 +440,12 @@ window.ATM.Games = (function() {
                 handlePlay(gameId);
             } else if (action === 'delete') {
                 handleDelete(gameId, card);
+            } else if (action === 'self-heal') {
+                handleSelfHeal(gameId, card);
+            } else if (action === 'install-mod') {
+                handleInstallMod(gameId, card);
+            } else if (action === 'revert-mod') {
+                handleRevertMod(gameId, card);
             } else if (action === 'glossary' || action === 'tm' || action === 'editor') {
                 // Tier 2 Architecture: Route all deep edits to the Workspace
                 if (window.ATM.Workspace) {
@@ -423,6 +453,17 @@ window.ATM.Games = (function() {
                 }
             }
         });
+
+        // Global outside click listener to close card dropdowns
+        if (!window._atm_card_dropdown_listener_bound) {
+            window._atm_card_dropdown_listener_bound = true;
+            document.addEventListener('click', (evt) => {
+                if (!evt.target.closest('.card-more-wrapper')) {
+                    document.querySelectorAll('.card-more-menu').forEach(m => m.style.display = 'none');
+                    document.querySelectorAll('.btn-card-more').forEach(b => b.classList.remove('active'));
+                }
+            });
+        }
 
         // Event delegation for select boxes (Config changes)
         container.addEventListener('change', (e) => {
@@ -433,7 +474,7 @@ window.ATM.Games = (function() {
                 // Block changing engine while translating
                 if (card.dataset.state === 'TRANSLATING') {
                     if (window.ATM.Toast) {
-                        const msg = window.ATM.i18n ? window.ATM.i18n.t('games.cannot_change_engine') : 'Không thể thay đổi bộ dịch khi đang dịch!';
+                        const msg = t('games.cannot_change_engine');
                         window.ATM.Toast.show(msg, 'warning');
                     }
                     return;
@@ -470,6 +511,8 @@ window.ATM.Games = (function() {
         card.dataset.state = game.runtime_state || 'READY';
         card.dataset.engine = game.engine || 'Unknown';
         card.dataset.lines = game.runtime_lines || 0;
+        const isRealtime = (game.capabilities && game.capabilities.realtime_hook) || Boolean(game.is_realtime_hook);
+        card.dataset.isRealtime = isRealtime ? 'true' : 'false';
         
         // Sync Button
         const needsSync = localStorage.getItem('atm_needs_sync_' + String(game.id)) === 'true';
@@ -479,14 +522,19 @@ window.ATM.Games = (function() {
                 btnStart.classList.remove('btn-start', 'btn-success', 'btn-secondary');
                 btnStart.classList.add('btn-delete', 'heartbeat-neon-red');
                 btnStart.removeAttribute('data-i18n');
-                btnStart.textContent = window.ATM.i18n ? window.ATM.i18n.t('games.btn_sync', 'Đồng bộ & Dịch') : 'Đồng bộ & Dịch';
+                btnStart.textContent = t('games.btn_sync');
             }
         }
         
         // Anti-XSS: textContent ONLY
         const gameName = game.game_name || 'Unknown';
-        card.querySelector('.game-name').textContent = gameName;
-        card.querySelector('.game-path').textContent = game.exe_path || '';
+        const nameEl = card.querySelector('.game-name');
+        nameEl.textContent = gameName;
+        nameEl.title = gameName;
+        const pathEl = card.querySelector('.game-path');
+        const exePath = game.exe_path || '';
+        pathEl.textContent = exePath;
+        pathEl.title = exePath;
         const badgeEl = card.querySelector('.engine-badge');
         if (badgeEl) {
             badgeEl.textContent = game.engine === 'Bakin' ? 'Bakin (BETA)' : (game.engine || 'Unknown');
@@ -529,6 +577,50 @@ window.ATM.Games = (function() {
             if (selectedGameIds.has(game.id)) {
                 card.classList.add('is-selected');
             }
+        }
+
+        // Steam Readiness Badge & Mod buttons configuration
+        const isSteamGame = Boolean(game.steam_app_id);
+        const supportsPersistent = Boolean(game.capabilities && game.capabilities.supports_persistent_mod);
+        const isPersistent = Boolean(game.persistent_mod);
+
+        const steamBadge = card.querySelector('.badge-steam-ready');
+        if (steamBadge) {
+            // Show badge if Steam game and (offline engine or persistent mod active)
+            if (isSteamGame && (!isRealtime || isPersistent)) {
+                steamBadge.style.display = 'inline-block';
+            } else {
+                steamBadge.style.display = 'none';
+            }
+        }
+
+        const btnSelfHeal = card.querySelector('.btn-self-heal');
+        const btnInstallMod = card.querySelector('.btn-install-mod');
+        const btnRevertMod = card.querySelector('.btn-revert-mod');
+        const btnMoreWrapper = card.querySelector('.card-more-wrapper');
+
+        if (supportsPersistent) {
+            if (isPersistent) {
+                if (btnInstallMod) btnInstallMod.style.display = 'none';
+                if (btnRevertMod) btnRevertMod.style.display = 'flex';
+                if (btnSelfHeal) btnSelfHeal.style.display = 'flex';
+            } else {
+                if (btnInstallMod) btnInstallMod.style.display = 'flex';
+                if (btnRevertMod) btnRevertMod.style.display = 'none';
+                if (btnSelfHeal) btnSelfHeal.style.display = 'none';
+            }
+        } else {
+            // Non-Unity engines (RPG Maker, Ren'Py) support self-heal directly
+            if (btnInstallMod) btnInstallMod.style.display = 'none';
+            if (btnRevertMod) btnRevertMod.style.display = 'none';
+            if (btnSelfHeal) btnSelfHeal.style.display = 'flex';
+        }
+
+        if (btnMoreWrapper) {
+            const hasAny = (btnSelfHeal && btnSelfHeal.style.display !== 'none') ||
+                           (btnInstallMod && btnInstallMod.style.display !== 'none') ||
+                           (btnRevertMod && btnRevertMod.style.display !== 'none');
+            btnMoreWrapper.style.display = hasAny ? 'inline-flex' : 'none';
         }
 
         return clone;
@@ -600,8 +692,10 @@ window.ATM.Games = (function() {
                 if (card) {
                     card.dataset.lines = game.runtime_lines || 0;
                     card.dataset.engine = game.engine || 'Unknown';
+                    const isRealtime = (game.capabilities && game.capabilities.realtime_hook) || Boolean(game.is_realtime_hook);
+                    card.dataset.isRealtime = isRealtime ? 'true' : 'false';
                     const pct = game.runtime_total ? Math.round((game.runtime_progress / game.runtime_total) * 100) : 0;
-                    const initialStatus = (game.runtime_state === 'TRANSLATING' && (game.engine || '').includes('Unity')) ? {
+                    const initialStatus = (game.runtime_state === 'TRANSLATING' && isRealtime) ? {
                         code: 'translation.realtime_running',
                         translated_lines: game.runtime_lines || 0
                     } : null;
@@ -641,10 +735,10 @@ window.ATM.Games = (function() {
         div.style.padding = '40px';
         const h3 = document.createElement('h3');
         h3.dataset.i18n = 'dashboard.empty_title';
-        h3.textContent = window.ATM.i18n ? (window.ATM.i18n.t('dashboard.empty_title') || window.ATM.i18n.t('dashboard.empty_title')) : window.ATM.i18n.t('dashboard.empty_title');
+        h3.textContent = window.ATM.i18n.t('dashboard.empty_title');
         const p = document.createElement('p');
         p.dataset.i18n = 'dashboard.empty_desc';
-        p.textContent = window.ATM.i18n ? (window.ATM.i18n.t('dashboard.empty_desc') || window.ATM.i18n.t('dashboard.empty_desc')) : window.ATM.i18n.t('dashboard.empty_desc');
+        p.textContent = window.ATM.i18n.t('dashboard.empty_desc');
         div.appendChild(h3);
         div.appendChild(p);
         container.replaceChildren(div);
@@ -678,29 +772,29 @@ window.ATM.Games = (function() {
 
         if (!btnStart) return;
 
-        const t = (k, fb) => (window.ATM.i18n ? window.ATM.i18n.t(k, fb) : fb);
-
         // Independent Play Button state management
         const btnPlay = card.querySelector('.btn-play');
         if (btnPlay) {
             if (state === 'TRANSLATING') {
                 btnPlay.disabled = true;
                 btnPlay.setAttribute('data-i18n-title', 'card.play_disabled_translating');
-                btnPlay.title = t('card.play_disabled_translating', 'Game đang dịch, không thể khởi chạy');
+                btnPlay.title = t('card.play_disabled_translating');
             } else {
                 btnPlay.disabled = false;
                 btnPlay.setAttribute('data-i18n-title', 'card.play_tooltip');
-                btnPlay.title = t('card.play_tooltip', 'Chơi Game');
+                btnPlay.title = t('card.play_tooltip');
             }
             
             if (state === 'COMPLETE') {
                 btnPlay.className = 'btn-success flex-1 btn-play';
-                btnPlay.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px;"><line x1="6" y1="12" x2="10" y2="12"></line><line x1="8" y1="10" x2="8" y2="14"></line><line x1="15" y1="13" x2="15.01" y2="13"></line><line x1="18" y1="11" x2="18.01" y2="11"></line><rect x="2" y="6" width="20" height="12" rx="2"></rect></svg><span data-i18n="card.play_now"></span>';
-                const span = btnPlay.querySelector('span');
-                if (span) span.textContent = t('card.play_now', 'Chơi Game Ngay');
+                const playSvg = window.ATM.dom.svg(PLAY_ICON_SVG);
+                const playSpan = document.createElement('span');
+                playSpan.setAttribute('data-i18n', 'card.play_now');
+                playSpan.textContent = t('card.play_now');
+                btnPlay.replaceChildren(playSvg, playSpan);
             } else {
                 btnPlay.className = 'btn-icon btn-play';
-                btnPlay.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"></line><line x1="8" y1="10" x2="8" y2="14"></line><line x1="15" y1="13" x2="15.01" y2="13"></line><line x1="18" y1="11" x2="18.01" y2="11"></line><rect x="2" y="6" width="20" height="12" rx="2"></rect></svg>';
+                btnPlay.replaceChildren(window.ATM.dom.svg(PLAY_ICON_SVG));
             }
         }
 
@@ -720,18 +814,20 @@ window.ATM.Games = (function() {
                 btnDelete.disabled = true;
                 btnDelete.style.opacity = '0.5';
                 btnDelete.style.cursor = 'not-allowed';
-                btnDelete.title = t('card.delete_disabled_translating', 'Không thể xóa khi đang dịch');
+                btnDelete.setAttribute('data-i18n-title', 'card.delete_disabled_translating');
+                btnDelete.title = t('card.delete_disabled_translating');
             } else {
                 btnDelete.disabled = false;
                 btnDelete.style.opacity = '';
                 btnDelete.style.cursor = '';
-                btnDelete.title = t('card.delete_tooltip', 'Xóa game');
+                btnDelete.setAttribute('data-i18n-title', 'card.delete_tooltip');
+                btnDelete.title = t('card.delete_tooltip');
             }
         }
 
         if (state === 'READY') {
             btnStart.setAttribute('data-i18n', 'card.start');
-            btnStart.textContent = t('card.start', 'Bắt đầu dịch');
+            btnStart.textContent = t('card.start');
             btnStart.className = "btn-start flex-1 btn-action-start";
             btnStart.style.color = "";
             btnStart.style.backgroundColor = "";
@@ -740,7 +836,8 @@ window.ATM.Games = (function() {
             progContainer.style.display = 'none';
             progContainer.classList.add('hidden');
             if (statusBadge) {
-                statusBadge.textContent = t('status.ready', 'Sẵn sàng');
+                statusBadge.setAttribute('data-i18n', 'status.ready');
+                statusBadge.textContent = t('status.ready');
                 statusBadge.style.backgroundColor = "var(--bg-hover)";
                 statusBadge.style.color = "var(--text-muted)";
             }
@@ -749,23 +846,29 @@ window.ATM.Games = (function() {
             if (needsSync) {
                 btnStart.classList.remove('btn-start');
                 btnStart.classList.add('btn-delete', 'heartbeat-neon-red');
-                btnStart.textContent = t('games.btn_sync', 'Đồng bộ & Dịch');
-                btnStart.removeAttribute('data-i18n');
+                btnStart.setAttribute('data-i18n', 'games.btn_sync');
+                btnStart.textContent = t('games.btn_sync');
             }
         } 
         else if (state === 'TRANSLATING') {
-            btnStart.removeAttribute('data-i18n');
-            btnStart.textContent = t('card.stop', 'Dừng');
+            btnStart.setAttribute('data-i18n', 'card.stop');
+            btnStart.textContent = t('card.stop');
             btnStart.className = "btn-delete flex-1 btn-action-start";
             btnStart.style.color = "";
             btnStart.style.backgroundColor = "";
             btnStart.style.border = "";
             btnStart.dataset.action = "start";
+
+            const needsSync = localStorage.getItem('atm_needs_sync_' + card.dataset.gameId) === 'true';
+            if (needsSync) {
+                btnStart.classList.add('heartbeat-neon-red');
+            }
+
             progContainer.style.display = 'block';
             progContainer.classList.remove('hidden');
             
-            const isUnity = (card.dataset.engine || '').includes('Unity');
-            if (isUnity || (statusObj && statusObj.code === 'translation.realtime_running')) {
+            const isRealtime = card.dataset.isRealtime === 'true';
+            if (isRealtime || (statusObj && statusObj.code === 'translation.realtime_running')) {
                 if (progBarFill) {
                     progBarFill.style.width = '100%';
                     progBarFill.classList.add('progress-bar-animated');
@@ -774,10 +877,11 @@ window.ATM.Games = (function() {
                     ? statusObj.translated_lines
                     : (card.dataset.lines ? parseInt(card.dataset.lines, 10) : 0);
                 if (progPercent) {
-                    progPercent.textContent = `${linesCount} ${t('common.lines', 'câu')}`;
+                    progPercent.textContent = `${linesCount} ${t('common.lines')}`;
                 }
                 if (progStatus) {
-                    progStatus.textContent = t('translation.realtime_running', 'Đang dịch trong game (Real-time)...');
+                    progStatus.setAttribute('data-i18n', 'translation.realtime_running');
+                    progStatus.textContent = t('translation.realtime_running');
                 }
             } else {
                 if (progBarFill) {
@@ -785,21 +889,32 @@ window.ATM.Games = (function() {
                     progBarFill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
                 }
                 if (progPercent) progPercent.textContent = `${Math.round(percent)}%`;
-                if (progStatus) progStatus.textContent = t('card.translating', 'Đang dịch...');
+                if (progStatus) {
+                    const statusCode = (statusObj && (statusObj.code || statusObj.message_code)) || 'card.translating';
+                    progStatus.setAttribute('data-i18n', statusCode);
+                    progStatus.textContent = t(statusCode);
+                }
             }
             
             if (statusBadge) {
-                statusBadge.textContent = t('status.running', 'Đang dịch...');
-                statusBadge.style.backgroundColor = "rgba(59, 130, 246, 0.1)"; // accent tinted
-                statusBadge.style.color = "var(--accent)";
+                if (statusObj && statusObj.code === 'translation.waiting_for_game_close') {
+                    statusBadge.setAttribute('data-i18n', 'status.waiting_for_game_close');
+                    statusBadge.textContent = t('status.waiting_for_game_close');
+                    statusBadge.style.backgroundColor = "rgba(245, 158, 11, 0.15)";
+                    statusBadge.style.color = "var(--warning, #f59e0b)";
+                } else {
+                    statusBadge.setAttribute('data-i18n', 'status.running');
+                    statusBadge.textContent = t('status.running');
+                    statusBadge.style.backgroundColor = "rgba(59, 130, 246, 0.1)"; // accent tinted
+                    statusBadge.style.color = "var(--accent)";
+                }
             }
         }
         else if (state === 'COMPLETE') {
-            btnStart.removeAttribute('data-i18n');
             btnStart.className = "btn-icon btn-warning btn-action-start";
-            btnStart.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>`;
+            btnStart.replaceChildren(window.ATM.dom.svg('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>'));
             btnStart.setAttribute('data-i18n-title', 'card.retranslate');
-            btnStart.title = t('card.retranslate', 'Dịch Lại');
+            btnStart.title = t('card.retranslate');
             btnStart.style.color = "";
             btnStart.style.backgroundColor = "";
             btnStart.style.border = "";
@@ -808,7 +923,8 @@ window.ATM.Games = (function() {
             progContainer.classList.add('hidden');
             
             if (statusBadge) {
-                statusBadge.textContent = t('status.completed', 'Hoàn thành');
+                statusBadge.setAttribute('data-i18n', 'status.completed');
+                statusBadge.textContent = t('status.completed');
                 statusBadge.style.backgroundColor = "rgba(16, 185, 129, 0.1)"; // success tinted
                 statusBadge.style.color = "var(--success)";
             }
@@ -816,20 +932,21 @@ window.ATM.Games = (function() {
             const needsSync = localStorage.getItem('atm_needs_sync_' + card.dataset.gameId) === 'true';
             if (needsSync) {
                 btnStart.className = "btn-delete heartbeat-neon-red flex-1 btn-action-start";
-                btnStart.innerHTML = t('games.btn_sync', 'Đồng bộ & Dịch');
+                btnStart.setAttribute('data-i18n', 'games.btn_sync');
+                btnStart.textContent = t('games.btn_sync');
                 btnStart.removeAttribute('data-i18n-title');
                 btnStart.removeAttribute('title');
                 btnStart.dataset.action = "start";
                 // Restore Play button to icon if Sync is needed to avoid width overflow
                 if (btnPlay) {
                     btnPlay.className = 'btn-icon btn-play';
-                    btnPlay.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"></line><line x1="8" y1="10" x2="8" y2="14"></line><line x1="15" y1="13" x2="15.01" y2="13"></line><line x1="18" y1="11" x2="18.01" y2="11"></line><rect x="2" y="6" width="20" height="12" rx="2"></rect></svg>`;
+                    btnPlay.replaceChildren(window.ATM.dom.svg(PLAY_ICON_SVG));
                 }
             }
         }
         else if (state === 'INTERRUPTED') {
-            btnStart.removeAttribute('data-i18n');
-            btnStart.textContent = t('card.resume', 'Tiếp tục');
+            btnStart.setAttribute('data-i18n', 'card.resume');
+            btnStart.textContent = t('card.resume');
             btnStart.className = "btn-warning flex-1 btn-action-start";
             btnStart.style.color = "";
             btnStart.style.backgroundColor = "";
@@ -837,10 +954,15 @@ window.ATM.Games = (function() {
             btnStart.dataset.action = "start";
             progContainer.style.display = 'block';
             progContainer.classList.remove('hidden');
-            if (progStatus) progStatus.textContent = t('status.paused', 'Tạm dừng');
+            if (progStatus) {
+                const intCode = (statusObj && (statusObj.code || statusObj.message_code)) || 'status.paused';
+                progStatus.setAttribute('data-i18n', intCode);
+                progStatus.textContent = t(intCode);
+            }
             
             if (statusBadge) {
-                statusBadge.textContent = t('status.paused', 'Tạm dừng');
+                statusBadge.setAttribute('data-i18n', 'status.paused');
+                statusBadge.textContent = t('status.paused');
                 statusBadge.style.backgroundColor = "rgba(245, 158, 11, 0.1)"; // warning tinted
                 statusBadge.style.color = "var(--warning)";
             }
@@ -849,8 +971,8 @@ window.ATM.Games = (function() {
             if (needsSync) {
                 btnStart.classList.remove('btn-warning');
                 btnStart.classList.add('btn-delete', 'heartbeat-neon-red');
-                btnStart.textContent = t('games.btn_sync', 'Đồng bộ & Dịch');
-                btnStart.removeAttribute('data-i18n');
+                btnStart.setAttribute('data-i18n', 'games.btn_sync');
+                btnStart.textContent = t('games.btn_sync');
                 btnStart.dataset.action = "start";
             }
         }
@@ -868,6 +990,153 @@ window.ATM.Games = (function() {
         }
     }
 
+    // Reconnection Overlay & Polling when restarting ATM
+    function showReconnectingOverlay() {
+        let overlay = document.getElementById('reconnect-overlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'reconnect-overlay';
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.85);backdrop-filter:blur(6px);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;gap:16px;font-family:inherit;';
+
+            const spinner = document.createElement('div');
+            spinner.className = 'spinner';
+            spinner.style.cssText = 'width:48px;height:48px;border:4px solid rgba(255,255,255,0.2);border-top-color:#6366f1;border-radius:50%;animation:spin 1s linear infinite;';
+
+            const title = document.createElement('h3');
+            title.id = 'reconnect-overlay-title';
+            title.style.cssText = 'margin:0;font-size:18px;font-weight:600;';
+            title.textContent = t('games.restarting_as_admin');
+
+            const subtitle = document.createElement('p');
+            subtitle.id = 'reconnect-overlay-desc';
+            subtitle.style.cssText = 'margin:0;color:#94a3b8;font-size:14px;';
+            subtitle.textContent = t('games.reconnecting_hint');
+
+            overlay.appendChild(spinner);
+            overlay.appendChild(title);
+            overlay.appendChild(subtitle);
+            document.body.appendChild(overlay);
+        } else {
+            const title = document.getElementById('reconnect-overlay-title');
+            if (title) title.textContent = t('games.restarting_as_admin');
+            const subtitle = document.getElementById('reconnect-overlay-desc');
+            if (subtitle) subtitle.textContent = t('games.reconnecting_hint');
+            overlay.style.display = 'flex';
+        }
+    }
+
+    function hideReconnectingOverlay() {
+        const overlay = document.getElementById('reconnect-overlay');
+        if (overlay) {
+            overlay.style.display = 'none';
+        }
+    }
+
+    function pollAndReload() {
+        const startTime = Date.now();
+        setTimeout(() => {
+            const interval = setInterval(async () => {
+                try {
+                    const res = await fetch(`/api/system/admin-status?t=${Date.now()}`, { cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.is_admin === true) {
+                            clearInterval(interval);
+                            setTimeout(() => {
+                                window.location.reload();
+                            }, 400);
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    // Server is restarting (temporary connection refused), continue polling
+                }
+                if (Date.now() - startTime > 60000) {
+                    clearInterval(interval);
+                    const overlay = document.getElementById('reconnect-overlay');
+                    if (overlay) {
+                        while (overlay.firstChild) {
+                            overlay.removeChild(overlay.firstChild);
+                        }
+                        const title = document.createElement('h3');
+                        title.style.cssText = 'margin:0;color:#ef4444;font-size:18px;';
+                        title.textContent = t('games.reconnect_timeout');
+
+                        const desc = document.createElement('p');
+                        desc.style.cssText = 'margin:0;color:#94a3b8;font-size:14px;';
+                        desc.textContent = t('games.reconnect_timeout_desc');
+
+                        const btn = document.createElement('button');
+                        btn.className = 'btn-primary';
+                        btn.style.cssText = 'margin-top:12px;padding:8px 16px;';
+                        btn.textContent = t('games.btn_reload');
+                        btn.onclick = () => window.location.reload();
+
+                        overlay.appendChild(title);
+                        overlay.appendChild(desc);
+                        overlay.appendChild(btn);
+                    }
+                }
+            }, 800);
+        }, 800);
+    }
+
+    async function promptAndRestartAsAdmin() {
+        const msg = t('games.admin_required_msg');
+        let agreed = false;
+        if (window.ATM.Modals && typeof window.ATM.Modals.confirm === 'function') {
+            const mRes = await window.ATM.Modals.confirm(msg);
+            agreed = !!(mRes && (mRes === true || mRes.agreed === true));
+        } else {
+            agreed = window.confirm(msg);
+        }
+
+        if (!agreed) {
+            if (window.ATM.Toast) {
+                window.ATM.Toast.show(t('games.restart_admin_cancelled'), 'warning');
+            }
+            return false;
+        }
+
+        // Show overlay immediately so user knows Windows UAC is prompting
+        showReconnectingOverlay();
+
+        try {
+            const res = await window.ATM.api.post('system/restart-as-admin');
+            if (res && res.status === 'cancelled') {
+                hideReconnectingOverlay();
+                if (window.ATM.Toast) {
+                    window.ATM.Toast.show(t('games.restart_admin_cancelled'), 'warning');
+                }
+                return false;
+            }
+
+            if (res && (res.status === 'restarting' || res.status === 'already_admin')) {
+                if (res.status === 'already_admin') {
+                    hideReconnectingOverlay();
+                    window.location.reload();
+                    return true;
+                }
+                pollAndReload();
+                return true;
+            }
+
+            if (res && res.status === 'error') {
+                hideReconnectingOverlay();
+                if (window.ATM.Toast) {
+                    window.ATM.Toast.show(res.error || t('games.restart_admin_failed'), 'error');
+                }
+                return false;
+            }
+        } catch (err) {
+            console.error('Error restarting as admin:', err);
+            // If the old server terminated very quickly before responding, keep polling
+            pollAndReload();
+            return true;
+        }
+        return false;
+    }
+
     // Start / Stop Logic
     async function handleStartStop(gameId, card) {
         const currentState = card.dataset.state;
@@ -880,6 +1149,36 @@ window.ATM.Games = (function() {
             cleanupPoller(gameId); // Cleanup poller immediately
             await window.ATM.api.post('games/stop', { game_id: gameId }).catch(()=>{});
             btnStart.disabled = false;
+        } else if (localStorage.getItem('atm_needs_sync_' + gameId) === 'true') {
+            btnStart.disabled = true;
+            try {
+                const syncRes = await window.ATM.api.post('games/sync', { game_id: gameId });
+                localStorage.removeItem('atm_needs_sync_' + gameId);
+                const wsRefreshBtn = document.querySelector('.btn-refresh-workspace');
+                if (wsRefreshBtn) wsRefreshBtn.classList.remove('heartbeat-neon-red', 'btn-needs-sync');
+                if (window.ATM.events) window.ATM.events.publish('cache:synced', { gameId });
+                updateCardPartial(card, currentState || 'READY', parseFloat(card.dataset.percent || '0'));
+                if (window.ATM.Toast) {
+                    if (syncRes && syncRes.status === 'warning') {
+                        const warnMsg = (syncRes.code && window.ATM.i18n ? window.ATM.i18n.t(syncRes.code) : null) || syncRes.message || 'File locked.';
+                        window.ATM.Toast.show(warnMsg, 'warning');
+                    } else if (syncRes && syncRes.status === 'error') {
+                        const errMsg = (syncRes.code && window.ATM.i18n ? window.ATM.i18n.t(syncRes.code) : null) || syncRes.error || t('error.sync_failed');
+                        window.ATM.Toast.show(errMsg, 'error');
+                    } else {
+                        const now = new Date();
+                        const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0') + ':' + now.getSeconds().toString().padStart(2, '0');
+                        window.ATM.Toast.show(t('workspace.sync_success', { time: timeStr }), 'success');
+                    }
+                }
+            } catch (err) {
+                if (window.ATM.Toast) {
+                    window.ATM.Toast.show((err && (err.error || err.message)) || t('error.sync_failed'), 'error');
+                }
+            } finally {
+                btnStart.disabled = false;
+            }
+            return;
         } else {
             // Check engine configuration before starting
             const engineSel = card.querySelector('.engine-select');
@@ -887,7 +1186,7 @@ window.ATM.Games = (function() {
             if (!isEngineConfigured(selectedEngine)) {
                 if (window.ATM.Toast) {
                     const engineName = selectedEngine.toUpperCase();
-                    const msg = window.ATM.i18n ? window.ATM.i18n.t('toast.no_ai_key', { engine: engineName }) : `Vui lòng cấu hình API Key cho ${engineName} trước khi bắt đầu dịch!`;
+                    const msg = t('toast.no_ai_key', { provider: engineName, engine: engineName });
                     window.ATM.Toast.show(msg, 'error');
                 }
                 updateCardEngineWarning(card);
@@ -902,40 +1201,62 @@ window.ATM.Games = (function() {
                 const wsRefreshBtn = document.querySelector('.btn-refresh-workspace');
                 if (wsRefreshBtn) wsRefreshBtn.classList.remove('heartbeat-neon-red', 'btn-needs-sync');
                 
-                const isUnity = (card.dataset.engine || '').includes('Unity');
-                const initialStatus = isUnity ? {
+                const isRealtime = card.dataset.isRealtime === 'true';
+                const initialStatus = isRealtime ? {
                     code: 'translation.realtime_running',
                     translated_lines: card.dataset.lines ? parseInt(card.dataset.lines, 10) : 0
                 } : null;
                 updateCardPartial(card, 'TRANSLATING', 0, initialStatus);
                 
                 const res = await window.ATM.api.post('games/start', { game_id: gameId });
+
+                if (res.status === 'admin_required') {
+                    updateCardPartial(card, 'READY');
+                    await promptAndRestartAsAdmin();
+                    return;
+                }
                 
                 if (res.status === 'unicode_error') {
                     updateCardPartial(card, 'READY');
-                    const defaultMsg = window.ATM.i18n.t('games.auto_fix_confirm', "");
-                    const msg = window.ATM.i18n ? window.ATM.i18n.t('games.unicode_error_msg', defaultMsg) : defaultMsg;
-                    window.ATM.Modals.confirm(msg).then(async (agreed) => {
-                        if (agreed) {
-                            try {
-                                const fixRes = await window.ATM.api.post('games/fix-path', { game_id: gameId });
-                                if (fixRes.status === 'success') {
-                                    const successMsg = window.ATM.i18n ? window.ATM.i18n.t('games.auto_fix_success', '') : '';
-                                    if (window.ATM.Toast) window.ATM.Toast.show(successMsg, "success");
-                                    setTimeout(() => {
-                                        const btn = card.querySelector('.btn-action-start');
-                                        if (btn) btn.click();
-                                    }, 1000);
-                                } else {
-                                    const errorPrefix = window.ATM.i18n ? window.ATM.i18n.t('games.auto_fix_error', '') : '';
-                                    if (window.ATM.Toast) window.ATM.Toast.show(errorPrefix + (fixRes.error || 'Unknown error'), "error");
+                    const msg = t('games.unicode_error_msg') || (res.message || 'Game path contains non-ASCII characters');
+                    
+                    let agreed = false;
+                    if (window.ATM.Modals && typeof window.ATM.Modals.confirm === 'function') {
+                        const mRes = await window.ATM.Modals.confirm(msg);
+                        agreed = !!(mRes && (mRes === true || mRes.agreed === true));
+                    } else {
+                        agreed = window.confirm(msg);
+                    }
+                    
+                    if (agreed) {
+                        try {
+                            const fixRes = await window.ATM.api.post('games/fix-unicode-path', { game_id: gameId });
+                            if (fixRes && fixRes.status === 'success') {
+                                if (window.ATM.Toast) {
+                                    window.ATM.Toast.show(t('games.auto_fix_success'), 'success');
                                 }
-                            } catch (err) {
-                                const errorPrefix = window.ATM.i18n ? window.ATM.i18n.t('games.auto_fix_error', '') : '';
-                                if (window.ATM.Toast) window.ATM.Toast.show(errorPrefix + err.message, "error");
+                                if (fixRes.new_exe_path) {
+                                    const pathEl = card.querySelector('.game-path');
+                                    if (pathEl) {
+                                        pathEl.textContent = fixRes.new_exe_path;
+                                        pathEl.title = fixRes.new_exe_path;
+                                    }
+                                }
+                                await loadGames();
+                                const updatedCard = document.getElementById(`card-${gameId}`);
+                                setTimeout(() => {
+                                    handleStartStop(gameId, updatedCard || card);
+                                }, 300);
+                            } else {
+                                if (window.ATM.Toast) {
+                                    const errMsg = (fixRes && fixRes.code ? t(fixRes.code) : null) || fixRes?.error || t('games.auto_fix_error');
+                                    window.ATM.Toast.show(errMsg, 'error');
+                                }
                             }
+                        } catch(fe) {
+                            if (window.ATM.Toast) window.ATM.Toast.show(fe.message || t('games.auto_fix_error'), 'error');
                         }
-                    });
+                    }
                     return;
                 }
 
@@ -978,18 +1299,29 @@ window.ATM.Games = (function() {
                     return;
                 }
 
-                if (status.done) {
+                if (status.status === 'admin_required') {
+                    window.ATM.ProgressManager.stop(gameId + '_translate');
+                    updateCardPartial(card, 'READY');
+                    promptAndRestartAsAdmin();
+                    return;
+                }
+
+                const isFinished = status.done || status.status === 'failed' || status.status === 'cancelled' || status.status === 'interrupted' || (Boolean(status.error) && !status.running);
+                if (isFinished) {
                     const isRealtimeFinished = (status.code === 'translation.realtime_finished' || status.code === 'translation.ready');
-                    const nextState = (status.error || isRealtimeFinished) ? 'READY' : 'COMPLETE';
+                    const isInterrupted = status.status === 'interrupted' || status.code === 'status.interrupted';
+                    const hasError = Boolean(status.error) || status.status === 'failed';
+                    const nextState = isInterrupted ? 'INTERRUPTED' : ((hasError || isRealtimeFinished || status.status === 'cancelled') ? 'READY' : 'COMPLETE');
                     updateCardPartial(card, nextState);
                     
                     if (window.ATM.events) {
-                        window.ATM.events.publish('translation_progress', { gameId, state: nextState, percent: 100 });
+                        window.ATM.events.publish('translation_progress', { gameId, state: nextState, percent: 100, status });
                     }
                     
-                    if (status.error && status.code !== 'translation.cancelled' && window.ATM.Toast) {
+                    if ((hasError || status.details) && status.code !== 'translation.cancelled' && status.code !== 'status.cancelled' && window.ATM.Toast) {
                         const i18n = window.ATM.i18n;
                         const errMsg = (status.code && i18n ? i18n.t(status.code, status.params || {}) : null)
+                            || status.error
                             || status.details
                             || (i18n ? i18n.t('status.failed') : null)
                             || 'Translation Failed';
@@ -1006,7 +1338,7 @@ window.ATM.Games = (function() {
                 updateCardPartial(card, 'TRANSLATING', pct, status);
                 
                 if (window.ATM.events) {
-                    window.ATM.events.publish('translation_progress', { gameId, state: 'TRANSLATING', percent: pct });
+                    window.ATM.events.publish('translation_progress', { gameId, state: 'TRANSLATING', percent: pct, status });
                 }
             }
         );
@@ -1028,9 +1360,23 @@ window.ATM.Games = (function() {
         const btnPlay = card ? card.querySelector('[data-action="play"]') : null;
         if (btnPlay) btnPlay.disabled = true;
         try {
+            if (localStorage.getItem('atm_needs_sync_' + gameId) === 'true') {
+                try {
+                    await window.ATM.api.post('games/sync', { game_id: gameId });
+                    localStorage.removeItem('atm_needs_sync_' + gameId);
+                    if (window.ATM.events) window.ATM.events.publish('cache:synced', { gameId });
+                    if (card) updateCardPartial(card, card.dataset.state || 'READY', parseFloat(card.dataset.percent || '0'));
+                } catch (syncErr) {
+                    console.warn('Auto-sync before play failed:', syncErr);
+                }
+            }
             const initMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.initializing') : 'Initializing...';
             if (window.ATM.Toast) window.ATM.Toast.show(initMsg, "info");
             const res = await window.ATM.api.post('games/play', { game_id: gameId });
+            if (res && res.status === 'admin_required') {
+                await promptAndRestartAsAdmin();
+                return;
+            }
             if (res && res.status === 'error') {
                 const fallback = window.ATM.i18n ? window.ATM.i18n.t('toast.play_failed') : 'Play failed';
                 const code = res.code;
@@ -1051,9 +1397,71 @@ window.ATM.Games = (function() {
         }
     }
 
+    async function handleSelfHeal(gameId, card) {
+        const btn = card ? card.querySelector('[data-action="self-heal"]') : null;
+        if (btn) btn.disabled = true;
+        try {
+            const res = await window.ATM.api.post('games/self-heal', { game_id: gameId });
+            if (res && res.status === 'success') {
+                if (window.ATM.Toast) window.ATM.Toast.show(t('games.self_heal_success'), 'success');
+            } else {
+                const errMsg = res ? (res.error || 'Failed') : 'Failed';
+                if (window.ATM.Toast) window.ATM.Toast.show(t('games.self_heal_failed', { error: errMsg }), 'error');
+            }
+        } catch (e) {
+            console.error('Self heal failed', e);
+            if (window.ATM.Toast) window.ATM.Toast.show(e.message || 'Error', 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function handleInstallMod(gameId, card) {
+        const btn = card ? card.querySelector('[data-action="install-mod"]') : null;
+        if (btn) btn.disabled = true;
+        try {
+            const res = await window.ATM.api.post('games/install-mod', { game_id: gameId });
+            if (res && res.status === 'success') {
+                if (window.ATM.Toast) window.ATM.Toast.show(t('games.install_mod_success'), 'success');
+                await loadGames();
+            } else {
+                const errMsg = res ? (res.error || 'Failed') : 'Failed';
+                if (window.ATM.Toast) window.ATM.Toast.show(t('games.install_mod_failed', { error: errMsg }), 'error');
+                if (btn) btn.disabled = false;
+            }
+        } catch (e) {
+            console.error('Install mod failed', e);
+            if (window.ATM.Toast) window.ATM.Toast.show(e.message || 'Error', 'error');
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function handleRevertMod(gameId, card) {
+        const confirmMsg = t('games.revert_mod_confirm');
+        const confirmed = await window.ATM.Modals.confirm(confirmMsg);
+        if (!confirmed) return;
+
+        const btn = card ? card.querySelector('[data-action="revert-mod"]') : null;
+        if (btn) btn.disabled = true;
+        try {
+            const res = await window.ATM.api.post('games/revert-mod', { game_id: gameId });
+            if (res && res.status === 'success') {
+                if (window.ATM.Toast) window.ATM.Toast.show(t('games.revert_mod_success'), 'success');
+                await loadGames();
+            } else {
+                const errMsg = res ? (res.error || 'Failed') : 'Failed';
+                if (window.ATM.Toast) window.ATM.Toast.show(t('games.revert_mod_failed', { error: errMsg }), 'error');
+                if (btn) btn.disabled = false;
+            }
+        } catch (e) {
+            console.error('Revert mod failed', e);
+            if (window.ATM.Toast) window.ATM.Toast.show(e.message || 'Error', 'error');
+            if (btn) btn.disabled = false;
+        }
+    }
+
     // TASK 4: Local Mutation
     async function handleDelete(gameId, card) {
-        const t = (key, fallback) => window.ATM.i18n ? window.ATM.i18n.t(key, fallback) : fallback;
         const btnDel = card.querySelector('[data-action="delete"]');
         if (btnDel) btnDel.disabled = true;
 
@@ -1067,9 +1475,8 @@ window.ATM.Games = (function() {
             console.warn("Failed to get game delete info", e);
         }
 
-        const msg = t('card.delete_confirm', "Bạn có chắc chắn muốn xóa game này? (Sẽ hoàn nguyên file game về nguyên bản)");
-        const cbLabelText = t('card.delete_purge_data', "Xóa vĩnh viễn dữ liệu dịch (Giải phóng ~{size}MB Database). Nếu không tích, dữ liệu sẽ được giữ lại để phục hồi sau này.");
-        const cbLabel = cbLabelText.replace('{size}', sizeMb);
+        const msg = t('card.delete_confirm');
+        const cbLabel = t('card.delete_purge_data', { size: sizeMb });
 
         const result = await window.ATM.Modals.confirm(msg, { checkboxLabel: cbLabel });
         if (!result || !result.agreed) {
@@ -1088,6 +1495,10 @@ window.ATM.Games = (function() {
             
             // Local mutation: Remove from DOM
             card.remove();
+            
+            if (window.ATM.events) {
+                window.ATM.events.publish('game:deleted', { gameId, purgeData: result.checked });
+            }
             
             if (window.ATM.Toast) window.ATM.Toast.show(window.ATM.i18n.t('toast.delete_success'));
             
@@ -1120,6 +1531,7 @@ window.ATM.Games = (function() {
         window.ATM.events.subscribe('lang:changed', () => {
             refreshAllEngineSelects();
             loadGames();
+            updateSelectionUI();
         });
     }
 

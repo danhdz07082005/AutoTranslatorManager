@@ -3,25 +3,26 @@ window.ATM = window.ATM || {};
 window.ATM.Glossary = (function() {
     let currentGameId = null;
     let searchDebounceTimer = null;
+    let searchCtrl = null;
     let isSelectionMode = false;
     let selectedTerms = new Set();
     let cachedTerms = [];
 
-    const t = (key, fallback = '') => {
-        return (window.ATM.i18n ? window.ATM.i18n.t(key) : null) || fallback;
+    const t = (key, params) => {
+        return window.ATM.i18n ? window.ATM.i18n.t(key, params) : key;
     };
 
     const updateSelectionControls = () => {
         const deleteBtn = document.getElementById('glossary-delete-selected-btn');
         if (deleteBtn) {
-            deleteBtn.textContent = t('glossary.btn_delete_selected', 'Xóa ({count})').replace('{count}', selectedTerms.size);
+            deleteBtn.textContent = t('glossary.btn_delete_selected', { count: selectedTerms.size });
             deleteBtn.disabled = selectedTerms.size === 0;
         }
 
         const selectAllBtn = document.getElementById('glossary-select-all-btn');
         if (selectAllBtn) {
             const allSelected = cachedTerms.length > 0 && selectedTerms.size === cachedTerms.length;
-            selectAllBtn.textContent = allSelected ? t('glossary.btn_deselect_all', 'Bỏ chọn tất cả') : t('glossary.btn_select_all', 'Chọn tất cả');
+            selectAllBtn.textContent = allSelected ? t('glossary.btn_deselect_all') : t('glossary.btn_select_all');
         }
     };
 
@@ -131,13 +132,13 @@ window.ATM.Glossary = (function() {
     const handleBatchDelete = async () => {
         if (selectedTerms.size === 0) {
             if (window.ATM.Toast) {
-                window.ATM.Toast.show(t('glossary.no_term_selected', 'Chưa chọn thuật ngữ nào!'), 'warning');
+                window.ATM.Toast.show(t('glossary.no_term_selected'), 'warning');
             }
             return;
         }
 
         const count = selectedTerms.size;
-        const msg = t('glossary.delete_multiple_confirm', 'Bạn có chắc chắn muốn xóa {count} thuật ngữ đã chọn?').replace('{count}', count);
+        const msg = t('glossary.delete_multiple_confirm', { count: count });
 
         if (!window.ATM.Modals || !(await window.ATM.Modals.confirm(msg))) {
             return;
@@ -150,7 +151,7 @@ window.ATM.Glossary = (function() {
             });
 
             if (res.status === 'success') {
-                const successMsg = t('glossary.delete_multiple_success', 'Đã xóa thành công {count} thuật ngữ.').replace('{count}', count);
+                const successMsg = t('glossary.delete_multiple_success', { count: count });
                 if (window.ATM.Toast) {
                     window.ATM.Toast.show(successMsg, 'success');
                 }
@@ -161,13 +162,13 @@ window.ATM.Glossary = (function() {
                 loadList();
             } else {
                 if (window.ATM.Toast) {
-                    window.ATM.Toast.show(res.error || t('toast.delete_error', 'Lỗi khi xóa thuật ngữ'), 'error');
+                    window.ATM.Toast.show(res.error || t('toast.delete_error'), 'error');
                 }
             }
         } catch (err) {
             console.error('Failed to batch delete terms:', err);
             if (window.ATM.Toast) {
-                window.ATM.Toast.show(t('toast.delete_error', 'Lỗi khi xóa thuật ngữ'), 'error');
+                window.ATM.Toast.show(t('toast.delete_error'), 'error');
             }
         }
     };
@@ -191,7 +192,8 @@ window.ATM.Glossary = (function() {
                     emptyDiv.style.textAlign = 'center';
                     emptyDiv.style.padding = '24px 12px';
                     emptyDiv.style.color = 'var(--text-muted)';
-                    emptyDiv.textContent = t('glossary.empty', 'Chưa có thuật ngữ nào');
+                    emptyDiv.setAttribute('data-i18n', 'glossary.empty');
+                    emptyDiv.textContent = t('glossary.empty');
                     listEl.appendChild(emptyDiv);
 
                     if (btnMode) btnMode.style.display = 'none';
@@ -248,15 +250,7 @@ window.ATM.Glossary = (function() {
                     srcSpan.style.fontWeight = '500';
                     srcSpan.textContent = item.source;
 
-                    const arrowSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                    arrowSvg.setAttribute('style', 'margin: 0 10px; color: var(--text-muted); flex-shrink: 0;');
-                    arrowSvg.setAttribute('width', '14');
-                    arrowSvg.setAttribute('height', '14');
-                    arrowSvg.setAttribute('viewBox', '0 0 24 24');
-                    arrowSvg.setAttribute('fill', 'none');
-                    arrowSvg.setAttribute('stroke', 'currentColor');
-                    arrowSvg.setAttribute('stroke-width', '2');
-                    arrowSvg.innerHTML = '<line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline>';
+                    const arrowSvg = window.ATM.dom.svg('<svg style="margin: 0 10px; color: var(--text-muted); flex-shrink: 0;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>');
 
                     const tgtSpan = document.createElement('span');
                     tgtSpan.style.color = 'var(--accent)';
@@ -269,12 +263,13 @@ window.ATM.Glossary = (function() {
                     // Delete button for single term
                     const delBtn = document.createElement('button');
                     delBtn.className = 'btn-icon btn-delete';
-                    delBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>';
-                    delBtn.title = t('common.delete', 'Xóa');
+                    delBtn.replaceChildren(window.ATM.dom.svg('<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>'));
+                    delBtn.setAttribute('data-i18n-title', 'common.delete');
+                    delBtn.title = t('common.delete');
 
-                    delBtn.onclick = async (e) => {
+                    delBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
-                        const msg = (t('confirm.delete_glossary', 'Delete term: {word}?')).replace('{word}', item.source);
+                        const msg = t('confirm.delete_glossary', { word: item.source });
                         const confirmed = await window.ATM.Modals.confirm(msg);
                         if (confirmed) {
                             const delRes = await window.ATM.api.post('glossary/delete', {
@@ -287,21 +282,21 @@ window.ATM.Glossary = (function() {
                                     window.ATM.events.publish('glossary:changed', { gameId: currentGameId });
                                 }
                             } else {
-                                window.ATM.Toast.show(t('toast.delete_error', 'Lỗi khi xóa thuật ngữ'), 'error');
+                                window.ATM.Toast.show(t('toast.delete_error'), 'error');
                             }
                         }
-                    };
+                    });
 
                     row.appendChild(selectCol);
                     row.appendChild(textSpan);
                     row.appendChild(delBtn);
 
                     // Row click in selection mode
-                    row.onclick = () => {
+                    row.addEventListener('click', () => {
                         if (isSelectionMode) {
                             toggleTermSelection(item.source, row);
                         }
-                    };
+                    });
 
                     listEl.appendChild(row);
                 });
@@ -316,15 +311,106 @@ window.ATM.Glossary = (function() {
         }
     };
 
+    let addInFlightPromise = null;
+
+    const addTermFromInputs = async () => {
+        if (addInFlightPromise) return await addInFlightPromise;
+        const srcInput = document.getElementById('glossary-source');
+        const tgtInput = document.getElementById('glossary-target');
+        const addBtn = document.getElementById('glossary-add-btn');
+        if (!srcInput || !tgtInput || !currentGameId) return false;
+        const src = srcInput.value.trim();
+        const tgt = tgtInput.value.trim();
+        if (!src || !tgt) return false;
+
+        if (addBtn) addBtn.disabled = true;
+        addInFlightPromise = (async () => {
+            try {
+                const res = await window.ATM.api.post('glossary/apply', {
+                    game_id: currentGameId,
+                    parsed_data: [{ source: src, target: tgt }],
+                    strategy: 'merge'
+                });
+                if (res.status === 'success') {
+                    if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.add_success'), "success");
+                    srcInput.value = '';
+                    tgtInput.value = '';
+                    loadList();
+                    if (window.ATM.events) {
+                        window.ATM.events.publish('glossary:changed', { gameId: currentGameId });
+                    }
+                    return true;
+                }
+                if (window.ATM.Toast) window.ATM.Toast.show(res.error || t('glossary.add_error'), "error");
+                return false;
+            } catch (err) {
+                if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.add_error'), "error");
+                return false;
+            } finally {
+                if (addBtn) addBtn.disabled = false;
+                addInFlightPromise = null;
+            }
+        })();
+        return await addInFlightPromise;
+    };
+
+    const hasUnsavedChanges = () => {
+        if (!currentGameId) return false;
+        const srcInput = document.getElementById('glossary-source');
+        const tgtInput = document.getElementById('glossary-target');
+        return Boolean(
+            (srcInput && srcInput.value.trim().length > 0) ||
+            (tgtInput && tgtInput.value.trim().length > 0)
+        );
+    };
+
+    const confirmDiscard = async () => {
+        if (addInFlightPromise) {
+            await addInFlightPromise;
+        }
+        if (!hasUnsavedChanges()) return true;
+
+        const msg = t('editor.confirm_discard');
+        if (window.ATM.Modals && window.ATM.Modals.confirmSave) {
+            const action = await window.ATM.Modals.confirmSave(msg);
+            if (action === 'save') {
+                const srcInput = document.getElementById('glossary-source');
+                const tgtInput = document.getElementById('glossary-target');
+                const src = srcInput ? srcInput.value.trim() : '';
+                const tgt = tgtInput ? tgtInput.value.trim() : '';
+                if (!src || !tgt) {
+                    if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.add_error'), 'warning');
+                    return false;
+                }
+                return await addTermFromInputs();
+            } else if (action === 'discard') {
+                const srcInput = document.getElementById('glossary-source');
+                const tgtInput = document.getElementById('glossary-target');
+                if (srcInput) srcInput.value = '';
+                if (tgtInput) tgtInput.value = '';
+                return true;
+            }
+            return false;
+        }
+        return confirm(msg);
+    };
+
+    const close = () => {
+        if (searchDebounceTimer) {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = null;
+        }
+        if (searchCtrl) {
+            searchCtrl.abort();
+            searchCtrl = null;
+        }
+        isSelectionMode = false;
+        selectedTerms.clear();
+        currentGameId = null;
+    };
+
     const init = () => {
         document.body.addEventListener('click', async (e) => {
-            // Close buttons
-            if (e.target.closest('#glossary-modal-close-btn') || 
-                e.target.closest('#glossary-close-btn') || 
-                e.target.closest('#glossary-save-btn')) {
-                if (window.ATM.Modals) window.ATM.Modals.close('glossary-modal');
-            }
-            
             // Selection mode toggle
             if (e.target.closest('#glossary-select-mode-btn')) {
                 enterSelectionMode();
@@ -353,31 +439,7 @@ window.ATM.Glossary = (function() {
             
             // Add
             if (e.target.closest('#glossary-add-btn')) {
-                const srcInput = document.getElementById('glossary-source');
-                const tgtInput = document.getElementById('glossary-target');
-                if (!srcInput || !tgtInput) return;
-                const src = srcInput.value.trim();
-                const tgt = tgtInput.value.trim();
-                if (!src || !tgt) return;
-                
-                try {
-                    const res = await window.ATM.api.post('glossary/apply', {
-                        game_id: currentGameId,
-                        parsed_data: [{source: src, target: tgt}],
-                        strategy: 'merge'
-                    });
-                    if (res.status === 'success') {
-                        if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.add_success', 'Đã thêm thuật ngữ thành công'), "success");
-                        srcInput.value = '';
-                        tgtInput.value = '';
-                        loadList();
-                        if (window.ATM.events) {
-                            window.ATM.events.publish('glossary:changed', { gameId: currentGameId });
-                        }
-                    }
-                } catch(err) {
-                    if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.add_error', 'Lỗi khi thêm thuật ngữ'), "error");
-                }
+                await addTermFromInputs();
             }
 
             // Export
@@ -394,16 +456,22 @@ window.ATM.Glossary = (function() {
                         a.click();
                         document.body.removeChild(a);
                         URL.revokeObjectURL(url);
-                        if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.export_success', 'Đã xuất file CSV'), "success");
+                        if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.export_success'), "success");
                     }
                 } catch(err) {
                     console.error(err);
-                    if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.export_error', 'Lỗi xuất file'), "error");
+                    if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.export_error'), "error");
                 }
             }
         });
 
-        let searchCtrl = null;
+        document.body.addEventListener('keydown', async (e) => {
+            if (e.key === 'Enter' && e.target && (e.target.id === 'glossary-source' || e.target.id === 'glossary-target')) {
+                e.preventDefault();
+                await addTermFromInputs();
+            }
+        });
+
         document.body.addEventListener('input', (e) => {
             if (e.target && e.target.id === 'glossary-source') {
                 const datalist = document.getElementById('glossary-suggestions');
@@ -483,15 +551,15 @@ window.ATM.Glossary = (function() {
                                         window.ATM.events.publish('glossary:changed', { gameId: currentGameId });
                                     }
                                 } else {
-                                    if (window.ATM.Toast) window.ATM.Toast.show(t('toast.server_error', 'Server error'), "error");
+                                    if (window.ATM.Toast) window.ATM.Toast.show(t('toast.server_error'), "error");
                                 }
                             }
                         } else {
-                            if (window.ATM.Toast) window.ATM.Toast.show(res.error || t('glossary.import_error', 'Import error'), "error");
+                            if (window.ATM.Toast) window.ATM.Toast.show(res.error || t('glossary.import_error'), "error");
                         }
                     } catch(err) {
                         console.error(err);
-                        if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.import_error', 'Import error'), "error");
+                        if (window.ATM.Toast) window.ATM.Toast.show(t('glossary.import_error'), "error");
                     } finally {
                         fileInput.value = ''; // reset
                     }
@@ -499,20 +567,25 @@ window.ATM.Glossary = (function() {
                 reader.readAsArrayBuffer(file);
             }
         });
-    };
 
-    const open = (gameId) => {
-        currentGameId = gameId;
-        if (window.ATM.Modals) window.ATM.Modals.open('glossary-modal');
-        loadList();
+        if (window.ATM.events) {
+            window.ATM.events.subscribe('lang:changed', () => {
+                if (currentGameId) {
+                    loadList();
+                    updateSelectionControls();
+                }
+            });
+        }
     };
 
     const mount = (gameId) => {
+        isSelectionMode = false;
+        selectedTerms.clear();
         currentGameId = gameId;
         loadList();
     };
 
-    return { init, open, mount, loadList };
+    return { init, mount, close, loadList, hasUnsavedChanges, confirmDiscard };
 })();
 
 

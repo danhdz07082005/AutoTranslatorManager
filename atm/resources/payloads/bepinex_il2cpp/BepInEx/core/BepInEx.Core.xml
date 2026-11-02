@@ -23,6 +23,16 @@
                 Contains information about what certain plugins were not loaded.
             </summary>
         </member>
+        <member name="E:BepInEx.Bootstrap.BaseChainloader`1.PluginLoaded">
+            <summary>
+                Occurs after a plugin is loaded.
+            </summary>
+        </member>
+        <member name="E:BepInEx.Bootstrap.BaseChainloader`1.Finished">
+            <summary>
+                Occurs after all plugins are loaded.
+            </summary>
+        </member>
         <member name="M:BepInEx.Bootstrap.BaseChainloader`1.DiscoverPluginsFrom(System.String,System.String)">
             <summary>
             Discovers all plugins in the plugin directory without loading them.
@@ -526,6 +536,13 @@
                 Writes the config to disk.
             </summary>
         </member>
+        <member name="M:BepInEx.Configuration.ConfigFile.TrySave">
+            <summary>
+                Writes the config to disk like <see cref="M:BepInEx.Configuration.ConfigFile.Save" />, but logs and swallows I/O failures (e.g. a read-only
+                or locked config file) instead of throwing. Used only for the creation-time saves (initial file write and
+                new-entry binds), which can run before logging is up; explicit saves and setting changes still throw.
+            </summary>
+        </member>
         <member name="M:BepInEx.Configuration.ConfigFile.GetSetting``1(BepInEx.Configuration.ConfigDefinition)">
             <summary>
                 Access one of the existing settings. If the setting has not been added yet, null is returned.
@@ -836,8 +853,18 @@
                 not load and an error will be logged instead.
             </summary>
             <param name="guid">The GUID of the referenced plugin.</param>
-            <param name="version">The version range of the referenced plugin.</param>
-            <remarks>When version is supplied the dependency is always treated as HardDependency</remarks>
+            <param name="version">
+                The version requirement of the referenced plugin, parsed as a SemVer range
+                (see <see href="https://github.com/adamreeve/semver.net#ranges" />). A plain version such as
+                <c>1.2.0</c> requires that exact version; use a range such as <c>&gt;=1.2.0</c>, <c>1.2.*</c>,
+                <c>~1.2.0</c> or <c>^1.2.0</c> to accept more than one version.
+            </param>
+            <remarks>
+                When a version is supplied the dependency is always treated as a hard dependency.
+                Plugins migrating from BepInEx 5 should note a behaviour change: a bare version was previously
+                treated as a minimum (<c>&gt;=</c>), whereas in BepInEx 6 it is an exact match. Use
+                <c>&gt;=1.2.0</c> to keep the old behaviour.
+            </remarks>
         </member>
         <member name="P:BepInEx.BepInDependency.DependencyGUID">
             <summary>
@@ -1248,6 +1275,14 @@
             <param name="sourceName">Name of the log source to create.</param>
             <returns>An instance of <see cref="T:BepInEx.Logging.ManualLogSource" /> that allows to write logs.</returns>
         </member>
+        <member name="T:BepInEx.Logging.Logger.ThreadSafeCollection`1">
+            <summary>
+            Simple thread safe list that prioritizes read speed over write speed.
+            Read is the same as a normal list, while write locks and allocates a copy of the list.
+            Logger lists are rarely updated so this tradeoff should be fine.
+            </summary>
+            <inheritdoc />
+        </member>
         <member name="T:BepInEx.Logging.LogLevel">
             <summary>
                 The level, or severity of a log entry.
@@ -1468,9 +1503,24 @@
                 Paths used by BepInEx
             </summary>
         </member>
+        <member name="P:BepInEx.Paths.BepInExVersion">
+            <summary>
+               BepInEx version.
+            </summary>
+        </member>
+        <member name="P:BepInEx.Paths.DisplayBepInExVersion">
+            <summary>
+               BepInEx version without the build suffix.
+            </summary>
+        </member>
         <member name="P:BepInEx.Paths.ManagedPath">
             <summary>
-                The path to the Managed folder of the currently running Unity game.
+                The path to the Managed folder that contains the main managed assemblies.
+            </summary>
+        </member>
+        <member name="P:BepInEx.Paths.GameDataPath">
+            <summary>
+                The path to the game data folder of the currently running Unity game.
             </summary>
         </member>
         <member name="P:BepInEx.Paths.BepInExAssemblyDirectory">
@@ -1662,6 +1712,13 @@
             <param name="stream">Stream to hash</param>
             <returns>MD5 hash as a hex string</returns>
         </member>
+        <member name="M:BepInEx.Utility.HashStrings(System.String[])">
+            <summary>
+            Hash a list of strings using MD5
+            </summary>
+            <param name="strings">Strings to hash</param>
+            <returns>MD5 of the strings</returns>
+        </member>
         <member name="M:BepInEx.Utility.ByteArrayToString(System.Byte[])">
             <summary>
                 Convert the given array to a hex string.
@@ -1697,13 +1754,6 @@
             <param name="directories">Directories to search from.</param>
             <param name="pattern">File pattern to search.</param>
             <returns>Collection of all files in the directories.</returns>
-        </member>
-        <member name="T:BepInEx.Shared.BuildInfoAttribute">
-            <summary>
-                This class is appended to AssemblyInfo.cs when BepInEx is built via a CI pipeline.
-                It is mainly intended to signify that the current build is not a release build and is special, like for instance a
-                bleeding edge build.
-            </summary>
         </member>
         <member name="T:UnityInjector.ConsoleUtil.SafeConsole">
             <summary>

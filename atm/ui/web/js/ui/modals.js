@@ -3,6 +3,7 @@ window.ATM = window.ATM || {};
 window.ATM.Modals = (function() {
     let activeModal = null;
     let previousFocus = null;
+    const dismissCallbacks = {};
 
     const trapFocus = (e) => {
         if (!activeModal) return;
@@ -53,11 +54,14 @@ window.ATM.Modals = (function() {
                 });
             });
         },
-        open: (modalId) => {
+        open: (modalId, onDismiss = null) => {
             const modal = document.getElementById(modalId);
             if (!modal) return;
             previousFocus = document.activeElement; // Lưu lại phần tử đang focus
             activeModal = modal;
+            if (onDismiss) {
+                dismissCallbacks[modalId] = onDismiss;
+            }
             modal.classList.remove('hidden');
             modal.style.display = 'flex'; // Hiện modal
             
@@ -68,6 +72,11 @@ window.ATM.Modals = (function() {
         close: (modalId) => {
             const modal = document.getElementById(modalId);
             if (!modal) return;
+            const onDismiss = dismissCallbacks[modalId];
+            delete dismissCallbacks[modalId];
+            if (typeof onDismiss === 'function') {
+                try { onDismiss(); } catch(err) { console.error(err); }
+            }
             modal.classList.add('hidden');
             modal.style.display = 'none'; // Ẩn modal
             activeModal = null;
@@ -102,33 +111,49 @@ window.ATM.Modals = (function() {
                     cbContainer.style.display = 'none';
                 }
                 
-                const cleanup = () => {
+                let resolved = false;
+                const removeListeners = () => {
                     btnYes.removeEventListener('click', onYes);
                     btnNo.removeEventListener('click', onNo);
-                    window.ATM.Modals.close('confirm-modal');
                 };
-                
-                const onYes = () => {
-                    cleanup();
-                    if (options.checkboxLabel && cbInput) {
-                        resolve({ agreed: true, checked: cbInput.checked });
-                    } else {
-                        resolve(true);
-                    }
-                };
-                const onNo = () => {
-                    cleanup();
+
+                const onDismiss = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
                     if (options.checkboxLabel) {
                         resolve({ agreed: false, checked: false });
                     } else {
                         resolve(false);
                     }
                 };
+
+                const onYes = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    const result = (options.checkboxLabel && cbInput) 
+                        ? { agreed: true, checked: cbInput.checked }
+                        : true;
+                    window.ATM.Modals.close('confirm-modal');
+                    resolve(result);
+                };
+
+                const onNo = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    const result = options.checkboxLabel 
+                        ? { agreed: false, checked: false }
+                        : false;
+                    window.ATM.Modals.close('confirm-modal');
+                    resolve(result);
+                };
                 
                 btnYes.addEventListener('click', onYes);
                 btnNo.addEventListener('click', onNo);
                 
-                window.ATM.Modals.open('confirm-modal');
+                window.ATM.Modals.open('confirm-modal', onDismiss);
             });
         },
         confirmSave: (message) => {
@@ -146,22 +171,47 @@ window.ATM.Modals = (function() {
                 
                 if (message) msgEl.textContent = message;
                 
-                const cleanup = () => {
+                let resolved = false;
+                const removeListeners = () => {
                     btnSave.removeEventListener('click', onSave);
                     btnDiscard.removeEventListener('click', onDiscard);
                     btnCancel.removeEventListener('click', onCancel);
-                    window.ATM.Modals.close('save-confirm-modal');
+                };
+
+                const onDismiss = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    resolve('cancel');
                 };
                 
-                const onSave = () => { cleanup(); resolve('save'); };
-                const onDiscard = () => { cleanup(); resolve('discard'); };
-                const onCancel = () => { cleanup(); resolve('cancel'); };
+                const onSave = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    window.ATM.Modals.close('save-confirm-modal');
+                    resolve('save');
+                };
+                const onDiscard = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    window.ATM.Modals.close('save-confirm-modal');
+                    resolve('discard');
+                };
+                const onCancel = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    window.ATM.Modals.close('save-confirm-modal');
+                    resolve('cancel');
+                };
                 
                 btnSave.addEventListener('click', onSave);
                 btnDiscard.addEventListener('click', onDiscard);
                 btnCancel.addEventListener('click', onCancel);
                 
-                window.ATM.Modals.open('save-confirm-modal');
+                window.ATM.Modals.open('save-confirm-modal', onDismiss);
             });
         },
         info: (title, message) => {
@@ -180,14 +230,26 @@ window.ATM.Modals = (function() {
                 titleEl.textContent = title || (window.ATM.i18n ? window.ATM.i18n.t('common.info') : '');
                 msgEl.textContent = message;
 
-                const cleanup = () => {
+                let resolved = false;
+                const removeListeners = () => {
                     btnOk.removeEventListener('click', onOk);
-                    window.ATM.Modals.close('info-modal');
                 };
-                const onOk = () => { cleanup(); resolve(); };
+                const onDismiss = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    resolve();
+                };
+                const onOk = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    window.ATM.Modals.close('info-modal');
+                    resolve();
+                };
 
                 btnOk.addEventListener('click', onOk);
-                window.ATM.Modals.open('info-modal');
+                window.ATM.Modals.open('info-modal', onDismiss);
             });
         },
         prompt: (message, defaultValue) => {
@@ -207,19 +269,39 @@ window.ATM.Modals = (function() {
                 msgEl.textContent = message;
                 inputEl.value = defaultValue || '';
 
-                const cleanup = () => {
+                let resolved = false;
+                const removeListeners = () => {
                     btnYes.removeEventListener('click', onYes);
                     btnNo.removeEventListener('click', onNo);
-                    window.ATM.Modals.close('prompt-modal');
+                };
+
+                const onDismiss = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    resolve(null);
                 };
                 
-                const onYes = () => { cleanup(); resolve(inputEl.value); };
-                const onNo = () => { cleanup(); resolve(null); };
+                const onYes = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    const val = inputEl.value;
+                    window.ATM.Modals.close('prompt-modal');
+                    resolve(val);
+                };
+                const onNo = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    removeListeners();
+                    window.ATM.Modals.close('prompt-modal');
+                    resolve(null);
+                };
                 
                 btnYes.addEventListener('click', onYes);
                 btnNo.addEventListener('click', onNo);
                 
-                window.ATM.Modals.open('prompt-modal');
+                window.ATM.Modals.open('prompt-modal', onDismiss);
                 setTimeout(() => inputEl.focus(), 50);
             });
         }

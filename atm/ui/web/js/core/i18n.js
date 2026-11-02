@@ -30,10 +30,14 @@ window.ATM.core = window.ATM.core || {};
             'translation.not_running': 'Không có tiến trình dịch nào đang chạy',
             'translation.realtime_running': 'Đang dịch trong game (Real-time)...',
             'translation.realtime_finished': 'Game đã đóng',
-            'translation.ready': 'Sẵn sàng',
+            'status.waiting_for_game_close': 'Chờ đóng game...',
+            'translation.waiting_for_game_close': 'Đã dịch xong! Vui lòng đóng game để áp dụng bản dịch...',
+            'toast.game_running_close_first': 'Game \'{game}\' đang mở! Vui lòng đóng game trước khi bắt đầu dịch.',
             'common.lines': 'câu',
             'status.ready': 'Sẵn sàng',
             'toast.game_busy': 'Tiến trình dịch trước đó đang hoàn tất lưu dữ liệu dở dang, vui lòng đợi trong giây lát.',
+            'toast.uac_cancelled': 'Bạn đã từ chối cấp quyền Administrator (UAC). Game không thể khởi chạy.',
+            'toast.uac_failed': 'Lỗi khi yêu cầu cấp quyền Administrator: {error}',
             'workspace.coverage_title': 'Báo cáo độ phủ {engine}',
             'workspace.coverage_stats': 'Tổng: {total}\nĐã dịch: {translated}\nChưa dịch: {untranslated}\nĐộ phủ: {coverage}%',
             'workspace.audit_failed': 'Lỗi khi kiểm tra độ phủ cho {engine}',
@@ -42,6 +46,7 @@ window.ATM.core = window.ATM.core || {};
             'workspace.extract_completed': 'Trích xuất văn bản hoàn tất!',
             'workspace.extract_failed': 'Trích xuất văn bản thất bại: {status}',
             'workspace.extract_start_error': 'Không thể khởi chạy tác vụ trích xuất.',
+            'workspace.sync_file_locked': 'Game đang chạy và tạm khóa file dịch. Nhấn Alt+R trong game để nạp lại bản dịch.',
             'error.game_not_found': 'Không tìm thấy game trong hệ thống!',
             'error.target_lang_missing': 'Vui lòng chọn ngôn ngữ đích trước khi thực hiện.',
             'toast.delete_running_error': 'Game đang chạy hoặc đang dịch. Vui lòng dừng game trước khi xóa!',
@@ -59,6 +64,12 @@ window.ATM.core = window.ATM.core || {};
             'error.key_too_short_deepl': 'DeepL API key quá ngắn (tối thiểu 20 ký tự)!',
             'error.key_too_short_general': 'API Key cho {provider} quá ngắn ({len} ký tự). Khóa thông thường dài ít nhất {min_len} ký tự!',
             'error.cannot_change_engine_while_translating': 'Không thể thay đổi bộ dịch khi đang dịch! Vui lòng dừng tiến trình trước.',
+            'error.invalid_input': 'Dữ liệu đầu vào không hợp lệ.',
+            'error.invalid_payload': 'Dữ liệu yêu cầu không hợp lệ.',
+            'error.exe_not_found': 'Không tìm thấy tệp thực thi (.exe) của game.',
+            'error.unsupported_engine': 'Hệ thống chưa hỗ trợ bộ engine này.',
+            'error.invalid_model_format': 'Định dạng mô hình hoặc cấu hình AI không hợp lệ.',
+            'toast.game_clearing': 'Dữ liệu game đang được xóa dọn. Vui lòng đợi trong giây lát.',
 
             
             'editor.master_save': 'Lưu các thay đổi',
@@ -96,7 +107,6 @@ window.ATM.core = window.ATM.core || {};
             'toast.settings_error': 'Lỗi lưu cấu hình',
             'toast.initializing': 'Đang khởi tạo...',
             'data.game_data_placeholder': 'Dữ liệu game...',
-            'plugins.deepl': 'DeepL API',
             'plugins.libre': 'LibreTranslate',
             'editor.total_items': 'Tổng: {total} mục',
             'tm.no_results': 'Không tìm thấy kết quả',
@@ -114,14 +124,9 @@ window.ATM.core = window.ATM.core || {};
             'lang.google': 'Google Translate',
             'lang.deepl': 'DeepL API',
 
-            'toast.add_game_success': 'Thêm game thành công!',
             'toast.add_game_error': 'Lỗi thêm game',
             'toast.delete_success': 'Đã xóa game',
-            'toast.play_failed': 'Lỗi khởi chạy game. Vui lòng thử lại!',
-            'toast.start_failed': 'Lỗi khởi động',
             'toast.game_translating': 'Game đang dịch, không thể khởi chạy lúc này!',
-            'card.start': 'Bắt đầu dịch',
-            'card.stop': 'Dừng',
             'card.resume': 'Tiếp tục (Lỗi/Khởi động lại)',
             'card.play': 'Chơi Game',
             'card.play_now': 'Chơi Game Ngay',
@@ -131,11 +136,7 @@ window.ATM.core = window.ATM.core || {};
             'card.retranslate': 'Dịch lại',
             'games.btn_sync': 'Đồng bộ & Dịch',
             'games.needs_sync_tooltip': 'Có dữ liệu mới từ Editor/Glossary. Vui lòng bấm để đồng bộ.',
-            'workspace.status_ready': 'Sẵn sàng',
-            'dashboard.empty_title': 'Không tìm thấy game nào',
-            'dashboard.empty_desc': 'Bấm "+ Thêm Game" để bắt đầu.',
             'data.loading': 'Đang tải dữ liệu...',
-            'editor.qa_running': 'Đang quét...',
             'editor.qa_found': 'Phát hiện {count} lỗi QA!',
             'editor.qa_clean': 'Tuyệt vời! Không phát hiện lỗi QA nào.',
             'editor.qa_error': 'Lỗi khi chạy QA',
@@ -163,7 +164,6 @@ window.ATM.core = window.ATM.core || {};
             'glossary.no_term_selected': 'Chưa chọn thuật ngữ nào!',
             'glossary.empty': 'Chưa có thuật ngữ nào',
             'plugins.deepl_configured': 'Đã cấu hình',
-            'plugins.deepl_placeholder': 'Nhập API Key (tùy chọn)',
             'card.delete_confirm': 'Bạn có chắc chắn muốn xóa game này? (Sẽ hoàn nguyên file game về nguyên bản)',
             'card.delete_purge_data': 'Xóa vĩnh viễn dữ liệu dịch (Giải phóng ~{size}MB Database). Nếu không tích, dữ liệu sẽ được giữ lại để phục hồi sau này.',
             'games.btn_select': 'Chọn',
@@ -174,13 +174,42 @@ window.ATM.core = window.ATM.core || {};
             'games.delete_multiple_confirm': 'Bạn có chắc chắn muốn xóa {count} game đã chọn? (Sẽ hoàn nguyên file game về nguyên bản)',
             'games.delete_multiple_success': 'Đã xóa thành công {count} game',
             'games.no_game_selected': 'Vui lòng chọn ít nhất một game',
+            'games.steam_ready': '✓ Sẵn sàng trên Steam',
+            'games.steam_ready_tooltip': 'Bản dịch đã nạp trực tiếp vào game. Bạn có thể mở trực tiếp từ Steam để lưu thời gian chơi và thành tựu (tuỳ thuộc vào từng game).',
+            'games.self_heal_btn': 'Nạp lại bản dịch (Self-Heal)',
+            'games.self_heal_success': 'Đã nạp lại bản dịch thành công!',
+            'games.self_heal_failed': 'Nạp lại bản dịch thất bại: {error}',
+            'games.install_mod_btn': 'Cài Mod Vĩnh Viễn',
+            'games.install_mod_success': 'Cài đặt Mod vĩnh viễn thành công! Giờ bạn có thể mở game trực tiếp từ Steam.',
+            'games.install_mod_failed': 'Cài đặt Mod thất bại: {error}',
+            'games.revert_mod_btn': 'Gỡ Mod Bản Dịch',
+            'games.revert_mod_confirm': 'Bạn có chắc chắn muốn gỡ bản mod dịch và khôi phục game gốc?',
+            'games.revert_mod_success': 'Đã gỡ cài đặt Mod và khôi phục game gốc thành công!',
+            'games.revert_mod_failed': 'Gỡ Mod thất bại: {error}',
+            'card.more_options': 'Tùy chọn khác',
+            'card.more_options_tooltip': 'Tùy chọn nâng cao & Quản lý mod',
+            'error.steam_unicode_path': 'Game Steam nằm trong đường dẫn chứa ký tự non-ASCII. Không thể tự động đổi tên thư mục Steam vì sẽ làm hỏng dữ liệu Steam. Vui lòng di chuyển thư viện Steam sang đường dẫn thuần ASCII.',
+            'error.parent_dir_unicode': 'Thư mục cha chứa ký tự non-ASCII. Vui lòng di chuyển thư mục game sang đường dẫn thuần ASCII (ví dụ: D:\\Games).',
+            'error.anti_cheat_detected': 'Phát hiện hệ thống chống gian lận ({anticheat}). ATM tự động chặn tiêm mã realtime để bảo vệ an toàn cho game.',
+            'toast.steam_launch_timeout': 'Quá thời gian chờ Steam khởi chạy game (60s). Hệ thống đã tự động dọn dẹp an toàn.',
             'app.offline': 'Mất kết nối máy chủ',
             'editor.conflict_msg': 'Dữ liệu trên máy chủ đã thay đổi. Bạn có muốn ghi đè không?',
+            'editor.conflict_title': 'XUNG ĐỘT (Phiên bản {version}): ',
+            'workspace.engine_label': 'Engine: ',
+            'workspace.translator_label': 'Bộ dịch: ',
             'editor.search_draft_warning': 'Bạn có các thay đổi chưa lưu. Tìm kiếm hoặc chuyển trang sẽ làm mất các bản nháp chưa lưu này. Bạn có muốn tiếp tục?',
             'games.auto_fix_confirm': 'Xác nhận tự động sửa đường dẫn game',
             'games.auto_fix_error': 'Lỗi khi sửa đường dẫn: ',
             'games.auto_fix_success': 'Đã sửa đường dẫn game thành công! Đang khởi động lại...',
             'games.unicode_error_msg': 'Đường dẫn thư mục hoặc file game có chứa ký tự tiếng Việt / Unicode có dấu, có thể khiến bộ dịch bị lỗi. Bạn có muốn tự động sửa tên thư mục sang không dấu không?',
+            'games.admin_required_msg': 'Game yêu cầu quyền Administrator để hoạt động (WinError 740). Bạn có muốn khởi động lại ATM dưới quyền Administrator không?',
+            'games.restarting_as_admin': 'Đang khởi động lại ATM dưới quyền Administrator... Vui lòng xác nhận bảng UAC của Windows.',
+            'games.restart_admin_cancelled': 'Bạn đã hủy yêu cầu cấp quyền Administrator. Game không thể khởi chạy.',
+            'games.reconnecting_hint': 'Đang kết nối lại với máy chủ...',
+            'games.restart_admin_failed': 'Không thể khởi động lại ATM dưới quyền Administrator.',
+            'games.reconnect_timeout': 'Hết thời gian chờ kết nối lại ATM',
+            'games.reconnect_timeout_desc': 'Vui lòng kiểm tra cửa sổ dòng lệnh (terminal) hoặc mở lại start.bat thủ công.',
+            'games.btn_reload': 'Tải lại trang',
             'toast.clear_cache_error_all': 'Lỗi khi xóa toàn bộ cache',
             'toast.clear_error': 'Lỗi khi xóa: ',
             'toast.clear_game_success': 'Đã xóa toàn bộ dữ liệu của game',
@@ -367,6 +396,10 @@ window.ATM.core = window.ATM.core || {};
             "editor.filter_all": "Tất cả",
             "editor.filter_qa": "Lỗi QA",
             "editor.run_qa": " Chạy QA Scanner",
+            "editor.preflight_hint": "💡 Gợi ý (Pre-flight): Có thể thiếu biến/thẻ {vars}",
+            "editor.qa_error_blocked": "Không thể lưu do vi phạm lỗi QA nghiêm trọng!",
+            "editor.qa_severe_error": "Lỗi QA nghiêm trọng",
+            "editor.qa_format_warning": "Cảnh báo định dạng",
 
             // === GLOSSARY ===
             "glossary.title": "Từ điển cá nhân (Glossary)",
@@ -382,6 +415,13 @@ window.ATM.core = window.ATM.core || {};
             "tm.lookup_placeholder": "Nhập văn bản cần tra cứu...",
             "tm.search_placeholder": "Nhập văn bản cần tìm...",
             "tm.category": "Phân loại",
+            "category.dialogue": "Hội thoại (Dialogue)",
+            "category.ui": "Giao diện (UI)",
+            "category.item": "Vật phẩm (Item)",
+            "category.skill": "Kỹ năng (Skill)",
+            "category.actor_name": "Tên nhân vật (Actor Name)",
+            "category.system": "Hệ thống (System)",
+            "category.unknown": "Không xác định (Unknown)",
             "tm.find_btn": "Tìm gợi ý",
             "tm.btn_search": "Tìm gợi ý",
 
@@ -409,6 +449,8 @@ window.ATM.core = window.ATM.core || {};
             "data.game_data": "Dữ liệu theo Game (Game Data)",
             "data.game_data_title": "Dữ liệu theo Game (Game Data)",
             "data.no_games": "Không có dữ liệu game nào.",
+            "data.removed_from_library": "Đã gỡ khỏi thư viện",
+            "data.orphaned_game": "Game không xác định (dữ liệu mồ côi)",
             "data.game_name": "Tên Game: ",
             "data.folder": "Thư mục: ",
             "data.entries_count": "Số câu: ",
@@ -452,10 +494,14 @@ window.ATM.core = window.ATM.core || {};
             'translation.not_running': 'No translation is currently running',
             'translation.realtime_running': 'Real-time translation running...',
             'translation.realtime_finished': 'Game closed',
-            'translation.ready': 'Ready',
+            'status.waiting_for_game_close': 'Waiting for game close...',
+            'translation.waiting_for_game_close': 'Translation complete! Please close the game to apply...',
+            'toast.game_running_close_first': 'Game \'{game}\' is currently running! Please close the game before starting offline translation.',
             'common.lines': 'lines',
             'status.ready': 'Ready',
             'toast.game_busy': 'Previous translation is still shutting down, please wait a moment.',
+            'toast.uac_cancelled': 'Administrator elevation (UAC) was cancelled. Game could not be launched.',
+            'toast.uac_failed': 'Failed to request Administrator elevation: {error}',
             'workspace.coverage_title': '{engine} Coverage Report',
             'workspace.coverage_stats': 'Total: {total}\nTranslated: {translated}\nUntranslated: {untranslated}\nCoverage: {coverage}%',
             'workspace.audit_failed': 'Failed to audit {engine} coverage.',
@@ -481,6 +527,12 @@ window.ATM.core = window.ATM.core || {};
             'error.key_too_short_deepl': 'DeepL API key is too short (minimum 20 characters)!',
             'error.key_too_short_general': 'API Key for {provider} is too short ({len} chars). Standard key is at least {min_len} chars!',
             'error.cannot_change_engine_while_translating': 'Cannot change translator while translation is in progress! Please stop first.',
+            'error.invalid_input': 'Invalid input data.',
+            'error.invalid_payload': 'Invalid request payload.',
+            'error.exe_not_found': 'Game executable (.exe) not found.',
+            'error.unsupported_engine': 'Engine is not supported.',
+            'error.invalid_model_format': 'Invalid AI model or configuration format.',
+            'toast.game_clearing': 'Game data is being cleared. Please wait a moment.',
 
             
             'editor.master_save': 'Save changes',
@@ -526,10 +578,7 @@ window.ATM.core = window.ATM.core || {};
             'toast.add_game_error': 'Error adding game',
             'toast.delete_success': 'Game deleted successfully',
             'toast.game_translating': 'Game is currently translating, cannot launch right now!',
-            'card.start': 'Start translation',
-            'card.stop': 'Stop',
             'card.resume': 'Resume (Error/Restart)',
-            'card.play': 'Play Game',
             'card.play_now': 'Play Game Now',
             'card.play_tooltip': 'Play Game (Direct)',
             'card.play_disabled_translating': 'Game is currently translating, cannot launch',
@@ -547,13 +596,42 @@ window.ATM.core = window.ATM.core || {};
             'games.delete_multiple_confirm': 'Are you sure you want to delete {count} selected games? (Game files will be reverted to original)',
             'games.delete_multiple_success': 'Successfully deleted {count} games',
             'games.no_game_selected': 'Please select at least one game',
+            'games.steam_ready': '✓ Ready on Steam',
+            'games.steam_ready_tooltip': 'Translations injected into game. Launch from Steam to track playtime and achievements (game dependent).',
+            'games.self_heal_btn': 'Reapply Translation (Self-Heal)',
+            'games.self_heal_success': 'Translations reapplied successfully!',
+            'games.self_heal_failed': 'Reapplying translation failed: {error}',
+            'games.install_mod_btn': 'Install Persistent Mod',
+            'games.install_mod_success': 'Persistent mod installed successfully! You can now launch directly from Steam.',
+            'games.install_mod_failed': 'Mod installation failed: {error}',
+            'games.revert_mod_btn': 'Uninstall Translation Mod',
+            'games.revert_mod_confirm': 'Are you sure you want to uninstall the translation mod and restore original game files?',
+            'games.revert_mod_success': 'Translation mod uninstalled and original game files restored!',
+            'games.revert_mod_failed': 'Mod uninstallation failed: {error}',
+            'card.more_options': 'More Options',
+            'card.more_options_tooltip': 'Advanced options & Mod management',
+            'error.steam_unicode_path': 'Steam game path contains non-ASCII characters. Automatic rename is disabled to avoid corrupting Steam library. Please move Steam library to a pure ASCII directory path.',
+            'error.parent_dir_unicode': 'Parent folder contains non-ASCII characters. Please move game to an ASCII directory path (e.g. D:\\Games).',
+            'error.anti_cheat_detected': 'Anti-cheat detected ({anticheat}). Realtime injection blocked to protect your game account.',
+            'toast.steam_launch_timeout': 'Steam game launch timed out (60s). System has safely cleaned up.',
             'app.offline': 'Disconnected from server',
             'editor.conflict_msg': 'Data on server has changed. Do you want to overwrite?',
+            'editor.conflict_title': 'CONFLICT (Version {version}): ',
+            'workspace.engine_label': 'Engine: ',
+            'workspace.translator_label': 'Translator: ',
             'editor.search_draft_warning': 'You have unsaved changes. Searching or paging will discard these drafts. Continue?',
             'games.auto_fix_confirm': 'Confirm auto-fix game path',
             'games.auto_fix_error': 'Error fixing path: ',
             'games.auto_fix_success': 'Game path fixed successfully! Restarting...',
             'games.unicode_error_msg': 'Game path contains non-ASCII or accented characters which may cause translation engine errors. Do you want to automatically rename folder to ASCII?',
+            'games.admin_required_msg': 'This game requires Administrator privileges to run (WinError 740). Would you like to restart ATM as Administrator?',
+            'games.restarting_as_admin': 'Restarting ATM as Administrator... Please accept the Windows UAC prompt.',
+            'games.restart_admin_cancelled': 'You cancelled the Administrator elevation request. Game cannot be launched.',
+            'games.reconnecting_hint': 'Reconnecting to server...',
+            'games.restart_admin_failed': 'Failed to restart ATM as Administrator.',
+            'games.reconnect_timeout': 'Timeout reconnecting to ATM',
+            'games.reconnect_timeout_desc': 'Please check the terminal window or launch start.bat manually.',
+            'games.btn_reload': 'Reload Page',
             'toast.clear_cache_error_all': 'Error clearing all cache',
             'toast.clear_error': 'Clear error: ',
             'toast.clear_game_success': 'Game data cleared successfully',
@@ -580,12 +658,12 @@ window.ATM.core = window.ATM.core || {};
 
             'confirm.sync_translation': 'Sync translation data?',
             'workspace.sync_success': 'Translation data synced',
+            'workspace.sync_file_locked': 'Game is currently running and locked the file. Press Alt+R in-game to reload translations.',
             'error.sync_failed': 'Sync failed',
             'status.paused': 'Paused',
             'toast.settings_error': 'Error saving settings',
             'toast.initializing': 'Initializing...',
             'data.game_data_placeholder': 'Game data...',
-            'plugins.deepl': 'DeepL API',
             'plugins.libre': 'LibreTranslate',
             'editor.total_items': 'Total: {total} items',
             'tm.no_results': 'No results found',
@@ -723,7 +801,6 @@ window.ATM.core = window.ATM.core || {};
             "card.stopping": "Stopping...",
             "card.initializing": "Initializing...",
             "card.play": "Play Game",
-            "workspace.status_ready": "Ready",
             "card.translating": "translating",
             "card.glossary_tooltip": "Custom Glossary",
             "card.editor_tooltip": "Text Editor",
@@ -784,6 +861,10 @@ window.ATM.core = window.ATM.core || {};
             "editor.filter_all": "All",
             "editor.filter_qa": "QA Errors",
             "editor.run_qa": " Run QA Scanner",
+            "editor.preflight_hint": "💡 Hint (Pre-flight): Possible missing variable/tag {vars}",
+            "editor.qa_error_blocked": "Cannot save due to severe QA validation errors!",
+            "editor.qa_severe_error": "Severe QA Error",
+            "editor.qa_format_warning": "Format Warning",
 
             // === GLOSSARY ===
             "glossary.title": "Personal Glossary",
@@ -799,6 +880,13 @@ window.ATM.core = window.ATM.core || {};
             "tm.lookup_placeholder": "Enter text to lookup...",
             "tm.search_placeholder": "Enter text to look up...",
             "tm.category": "Category",
+            "category.dialogue": "Dialogue",
+            "category.ui": "UI",
+            "category.item": "Item",
+            "category.skill": "Skill",
+            "category.actor_name": "Actor Name",
+            "category.system": "System",
+            "category.unknown": "Unknown",
             "tm.find_btn": "Find Suggestions",
             "tm.btn_search": "Find Suggestions",
 
@@ -826,6 +914,8 @@ window.ATM.core = window.ATM.core || {};
             "data.game_data": "Game Data",
             "data.game_data_title": "Game Data",
             "data.no_games": "No game data found.",
+            "data.removed_from_library": "Removed from library",
+            "data.orphaned_game": "Unknown game (orphaned data)",
             "data.game_name": "Game Name: ",
             "data.folder": "Folder: ",
             "data.entries_count": "Lines: ",
@@ -855,16 +945,33 @@ window.ATM.core = window.ATM.core || {};
         /**
          * Lấy câu dịch theo key
          */
-        t: function(key, fallbackOrParams = {}) {
+        t: function(key, fallbackOrParams = {}, maybeParams = {}) {
+            let params = {};
+            let fallback = undefined;
+
+            if (typeof fallbackOrParams === 'string') {
+                fallback = fallbackOrParams;
+                if (maybeParams && typeof maybeParams === 'object') {
+                    params = maybeParams;
+                }
+            } else if (fallbackOrParams && typeof fallbackOrParams === 'object') {
+                params = fallbackOrParams;
+            }
+
             let text = dict[currentLang] && dict[currentLang][key];
             if (text === undefined) {
-                if (typeof fallbackOrParams === 'string') return fallbackOrParams;
                 let enText = dict['en'] && dict['en'][key];
-                if (enText !== undefined) return enText;
-                return key;
+                if (enText !== undefined) {
+                    text = enText;
+                } else if (fallback !== undefined) {
+                    text = fallback;
+                } else {
+                    return key;
+                }
             }
-            if (typeof fallbackOrParams === 'object') {
-                for (const [k, v] of Object.entries(fallbackOrParams)) {
+
+            if (params && typeof params === 'object') {
+                for (const [k, v] of Object.entries(params)) {
                     text = text.replace(new RegExp(`{${k}}`, 'g'), v);
                 }
             }
@@ -914,11 +1021,15 @@ window.ATM.core = window.ATM.core || {};
                                 }
                             }
                             if (!textNodeFound) {
-                                // If no non-empty text node found, either append one or set textContent if empty
                                 if (el.childNodes.length === 0) {
                                     el.textContent = val;
                                 } else {
-                                    el.appendChild(document.createTextNode(' ' + val));
+                                    let anyTextNode = Array.from(el.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
+                                    if (anyTextNode) {
+                                        anyTextNode.nodeValue = ' ' + val;
+                                    } else {
+                                        el.appendChild(document.createTextNode(' ' + val));
+                                    }
                                 }
                             }
                         }

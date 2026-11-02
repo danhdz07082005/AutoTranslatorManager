@@ -1,5 +1,5 @@
 import uuid
-from typing import Literal
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 class AppSettings(BaseModel):
@@ -55,3 +55,6 @@ class GameProfile(BaseModel):
     output_lang: str = Field(default="vi", description="Ngôn ngữ dịch")
     is_deleted: bool = Field(default=False, description="Soft delete flag")
     glossary: dict = Field(default_factory=dict, description="Từ điển cá nhân (Original -> Translated)")
+    steam_app_id: Optional[int] = Field(default=None, description="Steam AppID nếu game thuộc Steam")
+    steam_checked: bool = Field(default=False, description="Đánh dấu đã phân giải Steam metadata")
+    persistent_mod: bool = Field(default=False, description="Chế độ cài mod bản dịch vĩnh viễn vào game")

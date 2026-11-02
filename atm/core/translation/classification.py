@@ -44,6 +44,8 @@ class TranslationEntry:
     placeholders: list[str] = field(default_factory=list)
     validation_status: str = "pending"
     raw_path: tuple[Any, ...] = ()
+    speaker: str | None = None
+    context_prev: list[str] = field(default_factory=list)
 
     @property
     def text(self) -> str:
@@ -213,11 +215,9 @@ def classify(
             spec = _SCHEMA_REGISTRY[filename][key]
             return spec.classification, spec.write_policy
         if filename == "system.json":
-            if "commands" in key_set:
-                return StringClassification.PROTECTED, WritePolicy.NONE
             system_arrays = {"terms", "equiptypes", "skilltypes", "weapontypes", "armortypes", "elements"}
             if not system_arrays.isdisjoint(key_set):
-                return StringClassification.TRANSLATABLE, WritePolicy.WRITE_BACK
+                return StringClassification.TRANSLATABLE, WritePolicy.DISPLAY_ONLY
 
     if filename.startswith("plugin") or "plugin" in filename or "config" in filename:
         return StringClassification.PROTECTED, WritePolicy.NONE
@@ -318,6 +318,8 @@ def make_entry(
     path: Sequence[Any],
     classification: StringClassification,
     write_policy: WritePolicy = WritePolicy.NONE,
+    speaker: str | None = None,
+    context_prev: list[str] | None = None,
 ) -> TranslationEntry:
     return TranslationEntry(
         original_text=text,
@@ -328,6 +330,8 @@ def make_entry(
         write_policy=write_policy,
         placeholders=extract_placeholders(text),
         raw_path=tuple(path),
+        speaker=speaker,
+        context_prev=list(context_prev or []),
     )
 
 

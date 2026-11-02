@@ -1,4 +1,3 @@
-try { fetch('/api/ping?client_id=DEBUG_APP_JS_TOP'); } catch(e) {}
 window.ATM = window.ATM || {};
 window.ATM.state = window.ATM.state || {};
 window.ATM.features = window.ATM.features || {};
@@ -10,19 +9,40 @@ function initWorkspace() {
     if (isInitialized) return;
     isInitialized = true;
     
-    try { fetch('/api/ping?client_id=DEBUG_INIT_WORKSPACE'); } catch(e) {}
     console.log('[ATM Workspace] System Initializing...');
     
     const helloScreen = document.getElementById('hello-screen');
     const loadingBar = document.getElementById('hello-loading-bar');
+    const helloPolygon = helloScreen ? helloScreen.querySelector('.intro-logo-svg polygon') : null;
+    const helloLetters = helloScreen ? helloScreen.querySelector('.hello-letters') : null;
     
     if (helloScreen && loadingBar) {
+        if (helloPolygon) {
+            helloPolygon.style.animation = 'none';
+            helloPolygon.style.strokeDasharray = '65';
+            helloPolygon.style.strokeDashoffset = '65';
+            helloPolygon.style.transition = 'stroke-dashoffset 0.1s linear';
+        }
+        if (helloLetters) {
+            requestAnimationFrame(() => {
+                helloLetters.classList.add('assembled');
+            });
+        }
         let pct = 0;
         const interval = setInterval(() => {
-            pct += (100 / 30);
-            loadingBar.style.width = Math.min(pct, 100) + '%';
+            pct += (100 / 25);
+            const currentPct = Math.min(pct, 100);
+            loadingBar.style.width = currentPct + '%';
+            if (helloPolygon) {
+                const offset = Math.max(0, 65 * (1 - currentPct / 100));
+                helloPolygon.style.strokeDashoffset = offset.toFixed(1);
+            }
             if (pct >= 100) {
                 clearInterval(interval);
+                if (helloPolygon) {
+                    helloPolygon.style.strokeDashoffset = '0';
+                    helloPolygon.style.filter = 'drop-shadow(0 0 12px var(--accent))';
+                }
                 helloScreen.style.opacity = '0';
                 helloScreen.style.transition = 'opacity 0.5s ease';
                 setTimeout(() => helloScreen.style.display = 'none', 500);
@@ -44,6 +64,10 @@ function initWorkspace() {
         console.error("Initialization Error: ", e);
     }
     
+    // Initial i18n render: single deterministic entry point (do not rely on setLang/game-list side effects)
+    if (window.ATM.i18n) window.ATM.i18n.updateDOM();
+    document.documentElement.classList.remove('fouc-guard');
+    
     // Tải dữ liệu ban đầu và dọn màn hình chờ khi thực sự xong
     Promise.all([
         window.ATM.Settings ? window.ATM.Settings.load() : Promise.resolve(),
@@ -52,21 +76,95 @@ function initWorkspace() {
         console.error("Data Load Error: ", e);
     });
     
+    async function syncAllPendingGames() {
+        const pendingGameIds = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('atm_needs_sync_') && localStorage.getItem(key) === 'true') {
+                pendingGameIds.push(key.replace('atm_needs_sync_', ''));
+            }
+        }
+        for (const gId of pendingGameIds) {
+            try {
+                if (window.ATM.api) {
+                    await window.ATM.api.post('games/sync', { game_id: gId });
+                }
+                localStorage.removeItem('atm_needs_sync_' + gId);
+            } catch (e) {
+                console.warn('Auto-sync on exit failed for', gId, e);
+            }
+        }
+    }
+
     // --- Shutdown Logic ---
     const exitBtn = document.getElementById('exit-btn');
     if (exitBtn) {
         exitBtn.addEventListener('click', async () => {
+            if (window.ATM.Editor && typeof window.ATM.Editor.confirmDiscard === 'function') {
+                if (!(await window.ATM.Editor.confirmDiscard())) return;
+            }
+            if (window.ATM.Glossary && typeof window.ATM.Glossary.confirmDiscard === 'function') {
+                if (!(await window.ATM.Glossary.confirmDiscard())) return;
+            }
+
             const msg = window.ATM.i18n ? (window.ATM.i18n.t('confirm.exit') || '') : '';
             const confirmed = await window.ATM.Modals.confirm(msg);
             if (confirmed) {
+                await syncAllPendingGames();
                 const goodbye = document.getElementById('goodbye-screen');
-                if (goodbye) goodbye.style.display = 'flex';
-                
-                // Đóng app sau 2 giây (Lưu ý: window.close chỉ chạy nếu script mở window đó)
-                setTimeout(() => {
+                if (goodbye) {
+                    goodbye.style.display = 'flex';
+                    if (window.ATM.i18n && window.ATM.i18n.updateDOM) {
+                        window.ATM.i18n.updateDOM();
+                    }
+                    const goodbyeBar = document.getElementById('goodbye-loading-bar');
+                    const goodbyePolygon = goodbye.querySelector('.intro-logo-svg polygon');
+                    const goodbyeLetters = goodbye.querySelector('.goodbye-letters');
+                    
+                    if (goodbyePolygon) {
+                        goodbyePolygon.style.animation = 'none';
+                        goodbyePolygon.style.strokeDasharray = '65';
+                        goodbyePolygon.style.strokeDashoffset = '0';
+                        goodbyePolygon.style.transition = 'stroke-dashoffset 0.1s linear, opacity 0.3s ease';
+                        goodbyePolygon.style.opacity = '1';
+                    }
+                    if (goodbyeBar) {
+                        goodbyeBar.style.width = '0%';
+                    }
+                    if (goodbyeLetters) {
+                        goodbyeLetters.classList.remove('falling');
+                        void goodbyeLetters.offsetWidth;
+                        requestAnimationFrame(() => {
+                            goodbyeLetters.classList.add('falling');
+                        });
+                    }
+
+                    let pct = 0;
+                    const totalTicks = 25; // 25 * 80ms = 2000ms = 2s
+                    const goodbyeInterval = setInterval(() => {
+                        pct += (100 / totalTicks);
+                        const currentPct = Math.min(pct, 100);
+                        if (goodbyeBar) {
+                            goodbyeBar.style.width = currentPct + '%';
+                        }
+                        if (goodbyePolygon) {
+                            const offset = Math.min(65, 65 * (currentPct / 100));
+                            goodbyePolygon.style.strokeDashoffset = offset.toFixed(1);
+                        }
+                        if (pct >= 100) {
+                            clearInterval(goodbyeInterval);
+                            if (goodbyePolygon) {
+                                goodbyePolygon.style.strokeDashoffset = '65';
+                                goodbyePolygon.style.opacity = '0';
+                            }
+                            if (window.ATM.api) window.ATM.api.post('shutdown').catch(() => {});
+                            setTimeout(() => window.close(), 300);
+                        }
+                    }, 80);
+                } else {
                     if (window.ATM.api) window.ATM.api.post('shutdown').catch(() => {});
-                    window.close();
-                }, 2000);
+                    setTimeout(() => window.close(), 500);
+                }
             }
         });
     }
@@ -109,8 +207,8 @@ function initWorkspace() {
             
             const i18n = window.ATM.i18n;
             const title = isPinned 
-                ? (i18n ? i18n.t('sidebar.unpin_tooltip', 'Bỏ ghim thanh bên') : 'Bỏ ghim thanh bên')
-                : (i18n ? i18n.t('sidebar.pin_tooltip', 'Ghim thanh bên') : 'Ghim thanh bên');
+                ? (i18n ? i18n.t('sidebar.unpin_tooltip') : 'Unpin sidebar')
+                : (i18n ? i18n.t('sidebar.pin_tooltip') : 'Pin sidebar');
             sidebarPinBtn.setAttribute('title', title);
         };
         
@@ -153,10 +251,19 @@ function initWorkspace() {
     }
 
     navLinks.forEach(link => {
-        link.addEventListener('click', () => {
+        link.addEventListener('click', async () => {
             const targetId = link.getAttribute('data-target');
             if (!targetId) return;
             
+            if (window.ATM.Editor && typeof window.ATM.Editor.confirmDiscard === 'function') {
+                const canProceed = await window.ATM.Editor.confirmDiscard();
+                if (!canProceed) return;
+            }
+            if (window.ATM.Glossary && typeof window.ATM.Glossary.confirmDiscard === 'function') {
+                const canProceed = await window.ATM.Glossary.confirmDiscard();
+                if (!canProceed) return;
+            }
+
             if (targetId === 'library-view') window.ATM.navigation.showLibrary();
             else if (targetId === 'settings-view') window.ATM.navigation.showSettings();
             else if (targetId === 'marketplace-view') window.ATM.navigation.showMarketplace();

@@ -52,8 +52,6 @@ class ApplicationLifecycle:
                 return True
             return False
 
-    def is_shutdown_requested(self) -> bool:
-        return self.state == AppState.SHUTDOWN_REQUESTED
         
     def begin_shutdown(self):
         """Đánh dấu bắt đầu quá trình dọn dẹp và tắt server."""

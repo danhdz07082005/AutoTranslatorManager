@@ -2,18 +2,28 @@ window.ATM = window.ATM || {};
 
 window.ATM.TM = (function() {
     let searchDebounceTimer = null;
+    let searchAbortController = null;
 
     const performSearch = async (query) => {
         const suggContainer = document.getElementById('tm-suggestions');
         if (!suggContainer) return;
         
+        if (searchAbortController) {
+            searchAbortController.abort();
+            searchAbortController = null;
+        }
+
         if (!query || query.trim().length < 2) {
             suggContainer.replaceChildren();
             return;
         }
 
+        const controller = new AbortController();
+        searchAbortController = controller;
+
         try {
-            const res = await window.ATM.api.get(`cache/search?q=${encodeURIComponent(query)}&limit=20&page=1`);
+            const res = await window.ATM.api.get(`cache/search?q=${encodeURIComponent(query)}&limit=20&page=1`, { signal: controller.signal });
+            if (controller.signal.aborted) return;
             suggContainer.replaceChildren();
             
             if (res.status === 'success' && res.data && res.data.items && res.data.items.length > 0) {
@@ -46,16 +56,18 @@ window.ATM.TM = (function() {
                 suggContainer.appendChild(noRes);
             }
         } catch (e) {
+            if (e.name === 'AbortError') return;
             console.error("TM search error", e);
+        } finally {
+            if (searchAbortController === controller) {
+                searchAbortController = null;
+            }
         }
     };
 
     return {
         init: () => {
             document.body.addEventListener('click', (e) => {
-                if (e.target.closest('#tm-close-btn') || e.target.closest('#tm-modal-close-btn')) {
-                    if (window.ATM.Modals) window.ATM.Modals.close('translation-memory-modal');
-                }
                 if (e.target.closest('#tm-find-btn')) {
                     const searchInput = document.getElementById('tm-source-text');
                     if (searchInput) performSearch(searchInput.value);
@@ -77,6 +89,16 @@ window.ATM.TM = (function() {
             if (suggContainer) suggContainer.replaceChildren();
             const searchInput = document.getElementById('tm-source-text');
             if (searchInput) searchInput.value = '';
+        },
+        close: () => {
+            if (searchDebounceTimer) {
+                clearTimeout(searchDebounceTimer);
+                searchDebounceTimer = null;
+            }
+            if (searchAbortController) {
+                searchAbortController.abort();
+                searchAbortController = null;
+            }
         },
         mount: (gameId) => {
             window.ATM.TM.open(gameId);

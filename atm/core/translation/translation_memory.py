@@ -141,10 +141,11 @@ class TranslationMemory:
             ]
         matches.sort(
             key=lambda entry: (
-                entry.source != "user",
-                entry.confidence != "confirmed",
+                entry.source == "user",
+                entry.confidence == "confirmed",
                 entry.last_used,
-            )
+            ),
+            reverse=True,
         )
         return matches[0].translated_text if matches else None
 

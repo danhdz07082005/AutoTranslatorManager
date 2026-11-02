@@ -14,7 +14,9 @@ authors = [
 dependencies = [
     "pywebview>=5.1",
     "requests>=2.31.0",
-    "pydantic>=2.7.0"
+    "pydantic>=2.7.0",
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0"
 ]
 
 [project.optional-dependencies]
@@ -44,3 +46,7 @@ warn_unused_configs = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = "test_*.py"
+filterwarnings = [
+    "ignore:.*StarletteDeprecationWarning.*",
+    "ignore:.*Using `httpx` with `starlette.testclient` is deprecated.*"
+]

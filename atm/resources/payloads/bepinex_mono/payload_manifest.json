@@ -1,0 +1,13 @@
+{
+  "id": "bepinex_mono",
+  "name": "BepInEx 5 Mono",
+  "backend": "mono",
+  "bepinex_version": "5.4.22",
+  "xunity_version": "5.6.3.1",
+  "arch": [
+    "x64",
+    "x86"
+  ],
+  "min_metadata_version": null,
+  "max_metadata_version": null
+}

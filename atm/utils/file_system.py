@@ -52,6 +52,8 @@ def copy_payload(src_dir: str, dest_dir: str) -> CopyResult:
     def recursive_copy(current_src, current_dest):
         os.makedirs(current_dest, exist_ok=True)
         for item in os.listdir(current_src):
+            if item == "payload_manifest.json":
+                continue
             s = os.path.join(current_src, item)
             d = os.path.join(current_dest, item)
             

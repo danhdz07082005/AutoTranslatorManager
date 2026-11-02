@@ -54,6 +54,8 @@ window.ATM.Settings = (function() {
 
     const AI_PROVIDERS = ['gemini', 'deepseek', 'openai', 'claude', 'kimi', 'custom_llm'];
 
+    const t = (k, p) => (window.ATM.i18n ? window.ATM.i18n.t(k, p) : k);
+
     let currentProvider = 'gemini';
     let currentSettings = {};
     let isEditingKey = false;
@@ -1220,31 +1222,31 @@ window.ATM.Settings = (function() {
             await window.ATM.api.post('settings', { deepl_api_key: key });
             currentSettings.deepl_api_key_configured = true;
             keyInput.value = '';
-            keyInput.placeholder = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_configured') : 'Configured';
+            keyInput.setAttribute('data-i18n-placeholder', 'plugins.key_configured');
+            keyInput.placeholder = t('plugins.key_configured');
             const badge = document.getElementById('deepl-status-badge');
             if (badge) {
                 badge.className = 'badge configured';
-                badge.textContent = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_configured') : 'Configured';
+                badge.setAttribute('data-i18n', 'plugins.key_configured');
+                badge.textContent = t('plugins.key_configured');
             }
             const clearBtn = document.getElementById('deepl-clear-btn');
             if (clearBtn) clearBtn.classList.remove('hidden');
 
             if (window.ATM.Toast) {
-                window.ATM.Toast.show(window.ATM.i18n ? window.ATM.i18n.t('plugins.key_saved') : 'Configuration saved', 'success');
+                window.ATM.Toast.show(t('plugins.key_saved'), 'success');
             }
 
             if (window.ATM.events) {
                 window.ATM.events.publish('settings:updated', currentSettings);
             }
         } catch (e) {
-            triggerInputError(keyInput, window.ATM.i18n ? window.ATM.i18n.t('toast.settings_error') : 'Failed to save');
+            triggerInputError(keyInput, t('toast.settings_error'));
         }
     };
 
     const clearDeeplConfig = async () => {
-        const confirmMsg = window.ATM.i18n 
-            ? window.ATM.i18n.t('plugins.clear_key_confirm', { provider: 'DeepL' }) 
-            : 'Are you sure you want to remove the API Key and configuration for DeepL?';
+        const confirmMsg = t('plugins.clear_key_confirm', { provider: 'DeepL' });
 
         let agreed = false;
         if (window.ATM.Modals && typeof window.ATM.Modals.confirm === 'function') {
@@ -1262,20 +1264,20 @@ window.ATM.Settings = (function() {
             const keyInput = document.getElementById('deepl-api-key');
             if (keyInput) {
                 keyInput.value = '';
-                keyInput.placeholder = window.ATM.i18n ? window.ATM.i18n.t('plugins.deepl_placeholder') : 'Enter DeepL Auth Key...';
+                keyInput.setAttribute('data-i18n-placeholder', 'plugins.deepl_placeholder');
+                keyInput.placeholder = t('plugins.deepl_placeholder');
             }
             const badge = document.getElementById('deepl-status-badge');
             if (badge) {
                 badge.className = 'badge not-configured';
-                badge.textContent = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_not_configured') : 'Key Not Set';
+                badge.setAttribute('data-i18n', 'plugins.key_not_configured');
+                badge.textContent = t('plugins.key_not_configured');
             }
             const clearBtn = document.getElementById('deepl-clear-btn');
             if (clearBtn) clearBtn.classList.add('hidden');
 
             if (window.ATM.Toast) {
-                const msg = window.ATM.i18n 
-                    ? window.ATM.i18n.t('plugins.clear_key_success', { provider: 'DeepL' }) 
-                    : 'API Key and configuration for DeepL removed successfully.';
+                const msg = t('plugins.clear_key_success', { provider: 'DeepL' });
                 window.ATM.Toast.show(msg, 'info');
             }
 
@@ -1503,7 +1505,13 @@ window.ATM.Settings = (function() {
                     const isDeepl = Boolean(currentSettings.deepl_api_key_configured);
                     const deeplBadge = document.getElementById('deepl-status-badge');
                     if (deeplBadge) {
-                        deeplBadge.textContent = window.ATM.i18n ? window.ATM.i18n.t(isDeepl ? 'plugins.key_configured' : 'plugins.key_not_configured') : (isDeepl ? 'Configured' : 'Key Not Set');
+                        deeplBadge.setAttribute('data-i18n', isDeepl ? 'plugins.key_configured' : 'plugins.key_not_configured');
+                        deeplBadge.textContent = t(isDeepl ? 'plugins.key_configured' : 'plugins.key_not_configured');
+                    }
+                    const deeplKeyInput = document.getElementById('deepl-api-key');
+                    if (deeplKeyInput) {
+                        deeplKeyInput.setAttribute('data-i18n-placeholder', isDeepl ? 'plugins.key_configured' : 'plugins.deepl_placeholder');
+                        deeplKeyInput.placeholder = t(isDeepl ? 'plugins.key_configured' : 'plugins.deepl_placeholder');
                     }
                 });
             }
@@ -1552,19 +1560,23 @@ window.ATM.Settings = (function() {
                 if (deeplKeyInput) {
                     deeplKeyInput.value = '';
                     if (isDeeplConfigured) {
-                        deeplKeyInput.placeholder = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_configured') : 'Configured';
+                        deeplKeyInput.setAttribute('data-i18n-placeholder', 'plugins.key_configured');
+                        deeplKeyInput.placeholder = t('plugins.key_configured');
                     } else {
-                        deeplKeyInput.placeholder = window.ATM.i18n ? window.ATM.i18n.t('plugins.deepl_placeholder') : 'Enter DeepL Auth Key...';
+                        deeplKeyInput.setAttribute('data-i18n-placeholder', 'plugins.deepl_placeholder');
+                        deeplKeyInput.placeholder = t('plugins.deepl_placeholder');
                     }
                 }
 
                 if (deeplBadge) {
                     if (isDeeplConfigured) {
                         deeplBadge.className = 'badge configured';
-                        deeplBadge.textContent = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_configured') : 'Configured';
+                        deeplBadge.setAttribute('data-i18n', 'plugins.key_configured');
+                        deeplBadge.textContent = t('plugins.key_configured');
                     } else {
                         deeplBadge.className = 'badge not-configured';
-                        deeplBadge.textContent = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_not_configured') : 'Key Not Set';
+                        deeplBadge.setAttribute('data-i18n', 'plugins.key_not_configured');
+                        deeplBadge.textContent = t('plugins.key_not_configured');
                     }
                 }
 

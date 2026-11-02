@@ -1,0 +1,34 @@
+{
+  "timestamp": "2026-09-24T15:03:11.372379+00:00",
+  "hardware": {
+    "os": "Windows 10 (10.0.19045)",
+    "cpu": "Intel64 Family 6 Model 142 Stepping 10, GenuineIntel (4P / 8L cores)",
+    "ram_gb": 15.86,
+    "disk_type": "SSD/NVMe",
+    "python_version": "3.14.5"
+  },
+  "tests": {
+    "total_collected": 255,
+    "passed": 255,
+    "failed": 0,
+    "baseline_runtime_sec": 43.89,
+    "exit_code": 0
+  },
+  "database": {
+    "iterations": 100,
+    "lock_count": 0,
+    "avg_write_latency_ms": 5.36,
+    "p95_write_latency_ms": 5.47,
+    "total_time_ms": 536.08
+  },
+  "translation_engine": {
+    "mode": "sequential_blocking",
+    "simulated_chunks": 10,
+    "lines_per_chunk": 25,
+    "total_lines": 250,
+    "simulated_api_delay_per_chunk_sec": 0.5,
+    "wall_time_sec": 5.0,
+    "throughput_lines_per_min": 2997.1
+  },
+  "memory_rss_mb": 24.43
+}

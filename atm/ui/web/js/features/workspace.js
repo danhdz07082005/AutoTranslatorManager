@@ -7,8 +7,9 @@ window.ATM.features = window.ATM.features || {};
  */
 (function() {
     let currentGame = null;
-
     let currentFetchCtrl = null;
+
+    const t = (k, p) => (window.ATM.i18n ? window.ATM.i18n.t(k, p) : k);
 
     function open(gameId) {
         if (window.ATM.navigation) {
@@ -28,16 +29,31 @@ window.ATM.features = window.ATM.features || {};
                     currentGame = game;
                     const titleEl = document.getElementById('workspace-title');
                     const subtitleEl = document.getElementById('workspace-subtitle');
-                    if (titleEl) titleEl.textContent = game.game_name || 'Unknown Game';
+                    if (titleEl) {
+                        titleEl.removeAttribute('data-i18n');
+                        titleEl.textContent = game.game_name || 'Unknown Game';
+                    }
                     if (subtitleEl) {
+                        subtitleEl.removeAttribute('data-i18n');
                         subtitleEl.replaceChildren();
-                        subtitleEl.appendChild(document.createTextNode('Engine: '));
+                        const engineLabel = document.createElement('span');
+                        engineLabel.setAttribute('data-i18n', 'workspace.engine_label');
+                        engineLabel.textContent = t('workspace.engine_label');
+                        subtitleEl.appendChild(engineLabel);
+
                         const engineSpan = document.createElement('span');
                         engineSpan.className = 'engine-badge';
                         engineSpan.dataset.engine = game.engine || 'Unknown';
                         engineSpan.textContent = game.engine === 'Bakin' ? 'Bakin (BETA)' : (game.engine || 'Unknown');
                         subtitleEl.appendChild(engineSpan);
-                        subtitleEl.appendChild(document.createTextNode(' \u00a0|\u00a0 Translator: '));
+
+                        subtitleEl.appendChild(document.createTextNode(' \u00a0|\u00a0 '));
+
+                        const transLabel = document.createElement('span');
+                        transLabel.setAttribute('data-i18n', 'workspace.translator_label');
+                        transLabel.textContent = t('workspace.translator_label');
+                        subtitleEl.appendChild(transLabel);
+
                         const transSpan = document.createElement('span');
                         transSpan.className = 'engine-badge translator-badge';
                         transSpan.textContent = game.translator || 'Google';
@@ -127,11 +143,16 @@ window.ATM.features = window.ATM.features || {};
                                 }, 1000);
                             }
                             if (window.ATM.Toast) {
-                                const now = new Date();
-                                const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0') + ':' + now.getSeconds().toString().padStart(2, '0');
-                                let msg = i18n ? i18n.t('workspace.sync_success') : '[OK] Synced at {time}';
-                                if (msg) msg = msg.replace('{time}', timeStr);
-                                window.ATM.Toast.show(msg, 'success');
+                                if (res && res.status === 'warning') {
+                                    const warnMsg = (res.code && i18n ? i18n.t(res.code) : null) || res.message || 'File locked. Press Alt+R in game to reload.';
+                                    window.ATM.Toast.show(warnMsg, 'warning');
+                                } else {
+                                    const now = new Date();
+                                    const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0') + ':' + now.getSeconds().toString().padStart(2, '0');
+                                    let msg = i18n ? i18n.t('workspace.sync_success') : '[OK] Synced at {time}';
+                                    if (msg) msg = msg.replace('{time}', timeStr);
+                                    window.ATM.Toast.show(msg, 'success');
+                                }
                             }
                         })
                         .catch(e => {
@@ -157,44 +178,34 @@ window.ATM.features = window.ATM.features || {};
             if(activeTab) activeTab.classList.add('active');
         }
 
+        async function confirmAllWorkspaceDiscards() {
+            if (window.ATM.Editor && window.ATM.Editor.confirmDiscard && !(await window.ATM.Editor.confirmDiscard())) return false;
+            if (window.ATM.Glossary && window.ATM.Glossary.confirmDiscard && !(await window.ATM.Glossary.confirmDiscard())) return false;
+            return true;
+        }
+
         if (tabEditor) {
             tabEditor.addEventListener('click', async () => {
-                if (window.ATM.Editor && window.ATM.Editor.confirmDiscard && !(await window.ATM.Editor.confirmDiscard())) return;
+                if (!(await confirmAllWorkspaceDiscards())) return;
                 setActiveTab(tabEditor);
                 startEditor(game.id);
             });
         }
         if (tabGlossary) {
             tabGlossary.addEventListener('click', async () => {
-                if (window.ATM.Editor && window.ATM.Editor.confirmDiscard && !(await window.ATM.Editor.confirmDiscard())) return;
+                if (!(await confirmAllWorkspaceDiscards())) return;
                 setActiveTab(tabGlossary);
                 startGlossary(game.id);
             });
         }
         if (tabTm) {
             tabTm.addEventListener('click', async () => {
-                if (window.ATM.Editor && window.ATM.Editor.confirmDiscard && !(await window.ATM.Editor.confirmDiscard())) return;
+                if (!(await confirmAllWorkspaceDiscards())) return;
                 setActiveTab(tabTm);
                 startTM(game.id);
             });
         }
-        
-        if (['Bakin'].includes(game.engine)) {
-            if (tabAudit) {
-                tabAudit.style.display = 'block';
-                tabAudit.addEventListener('click', async () => {
-                    if (window.ATM.Editor && window.ATM.Editor.confirmDiscard && !(await window.ATM.Editor.confirmDiscard())) return;
-                    window.ATM.Workspace.auditCoverage(game.id, game.engine);
-                });
-            }
-            if (tabExtract) {
-                tabExtract.style.display = 'block';
-                tabExtract.addEventListener('click', async () => {
-                    if (window.ATM.Editor && window.ATM.Editor.confirmDiscard && !(await window.ATM.Editor.confirmDiscard())) return;
-                    window.ATM.Workspace.runExtractJob(game.id);
-                });
-            }
-        }
+
         
         // Cập nhật id động cho các element theo game.id (nếu cần cho poller truy xuất)
         const progressContainer = clone.querySelector('.job-progress-container');
@@ -219,37 +230,37 @@ window.ATM.features = window.ATM.features || {};
     }
 
     
-    function updateProgress(gameId, state, percent) {
+    function updateProgress(gameId, state, percent, statusObj) {
         const statusText = document.getElementById(`workspace-status-text-${gameId}`);
         const percentText = document.getElementById(`workspace-percent-text-${gameId}`);
         const progressBar = document.getElementById(`workspace-progress-bar-${gameId}`);
-        const i18n = window.ATM.i18n;
-        
-        let displayPercent = percent;
-        if (state === 'COMPLETE') {
-            displayPercent = 100;
-        }
-        
+        const displayPercent = (state === 'COMPLETE') ? 100 : percent;
         if (statusText && percentText) {
             percentText.textContent = `${displayPercent.toFixed(1)}%`;
             if (state === 'TRANSLATING') {
-                statusText.setAttribute('data-i18n', 'status.running');
-                statusText.textContent = (i18n ? i18n.t('status.running') : 'Translating...');
+                const isRealtime = (statusObj && statusObj.code === 'translation.realtime_running');
+                if (isRealtime && statusObj.translated_lines !== undefined) {
+                    percentText.textContent = `${statusObj.translated_lines} ${t('common.lines')}`;
+                }
+                const statusCode = (statusObj && (statusObj.code || statusObj.message_code)) || 'status.running';
+                statusText.setAttribute('data-i18n', statusCode);
+                statusText.textContent = t(statusCode, statusObj ? statusObj.params : null);
                 statusText.style.color = 'var(--accent)';
                 percentText.style.color = 'var(--accent)';
             } else if (state === 'COMPLETE') {
                 statusText.setAttribute('data-i18n', 'status.completed');
-                statusText.textContent = (i18n ? i18n.t('status.completed') : 'Completed');
+                statusText.textContent = t('status.completed');
                 statusText.style.color = 'var(--success)';
                 percentText.style.color = 'var(--success)';
             } else if (state === 'INTERRUPTED' || state === 'PAUSED') {
-                statusText.setAttribute('data-i18n', 'status.interrupted');
-                statusText.textContent = (i18n ? i18n.t('status.interrupted') : 'Interrupted');
+                const statusCode = (statusObj && (statusObj.code || statusObj.message_code)) || 'status.interrupted';
+                statusText.setAttribute('data-i18n', statusCode);
+                statusText.textContent = t(statusCode, statusObj ? statusObj.params : null);
                 statusText.style.color = 'var(--warning)';
                 percentText.style.color = 'var(--warning)';
             } else {
                 statusText.setAttribute('data-i18n', 'workspace.status_ready');
-                statusText.textContent = (i18n ? i18n.t('workspace.status_ready') : 'Ready');
+                statusText.textContent = t('workspace.status_ready');
                 statusText.style.color = 'var(--text-muted)';
                 percentText.style.color = 'var(--text-muted)';
             }
@@ -262,6 +273,12 @@ window.ATM.features = window.ATM.features || {};
     }
 
     function startEditor(gameId) {
+        if (window.ATM.Glossary && window.ATM.Glossary.close) {
+            window.ATM.Glossary.close();
+        }
+        if (window.ATM.TM && window.ATM.TM.close) {
+            window.ATM.TM.close();
+        }
         const mountPoint = document.getElementById('editor-workspace-mount');
         const template = document.getElementById('workspace-editor-template');
         
@@ -280,6 +297,9 @@ window.ATM.features = window.ATM.features || {};
         if (window.ATM.Editor && window.ATM.Editor.close) {
             window.ATM.Editor.close();
         }
+        if (window.ATM.TM && window.ATM.TM.close) {
+            window.ATM.TM.close();
+        }
         const mountPoint = document.getElementById('editor-workspace-mount');
         const template = document.getElementById('workspace-glossary-template');
         if (mountPoint && template) {
@@ -296,6 +316,9 @@ window.ATM.features = window.ATM.features || {};
     function startTM(gameId) {
         if (window.ATM.Editor && window.ATM.Editor.close) {
             window.ATM.Editor.close();
+        }
+        if (window.ATM.Glossary && window.ATM.Glossary.close) {
+            window.ATM.Glossary.close();
         }
         const mountPoint = document.getElementById('editor-workspace-mount');
         const template = document.getElementById('workspace-tm-template');
@@ -315,11 +338,27 @@ window.ATM.features = window.ATM.features || {};
             if (window.ATM.ProgressManager) {
                 window.ATM.ProgressManager.stop(currentGame.id + '_extract');
             }
-            if (window.ATM.Editor) {
-                window.ATM.Editor.close();
-            }
+        }
+        if (window.ATM.Editor && window.ATM.Editor.close) {
+            window.ATM.Editor.close();
+        }
+        if (window.ATM.Glossary && window.ATM.Glossary.close) {
+            window.ATM.Glossary.close();
+        }
+        if (window.ATM.TM && window.ATM.TM.close) {
+            window.ATM.TM.close();
         }
         currentGame = null;
+        const titleEl = document.getElementById('workspace-title');
+        const subtitleEl = document.getElementById('workspace-subtitle');
+        if (titleEl) {
+            titleEl.setAttribute('data-i18n', 'workspace.default_title');
+            titleEl.textContent = t('workspace.default_title');
+        }
+        if (subtitleEl) {
+            subtitleEl.setAttribute('data-i18n', 'workspace.default_subtitle');
+            subtitleEl.textContent = t('workspace.default_subtitle');
+        }
         const container = document.getElementById('workspace-container');
         if (container) container.replaceChildren(); // Clean up memory
     }
@@ -328,8 +367,10 @@ window.ATM.features = window.ATM.features || {};
         if (window.ATM.Editor && window.ATM.Editor.confirmDiscard) {
             if (!(await window.ATM.Editor.confirmDiscard())) return;
         }
+        if (window.ATM.Glossary && window.ATM.Glossary.confirmDiscard) {
+            if (!(await window.ATM.Glossary.confirmDiscard())) return;
+        }
         cleanup();
-        if (window.ATM.Editor) window.ATM.Editor.close();
         if (window.ATM.ProgressManager) window.ATM.ProgressManager.stop('extract_job');
         if (window.ATM.navigation) {
             window.ATM.navigation.showLibrary();
@@ -346,7 +387,7 @@ window.ATM.features = window.ATM.features || {};
     if (window.ATM.events && !window.ATM.Workspace?._progSubscribed) {
         window.ATM.events.subscribe('translation_progress', (data) => {
             if (currentGame && String(data.gameId) === String(currentGame.id)) {
-                updateProgress(data.gameId, data.state, data.percent);
+                updateProgress(data.gameId, data.state, data.percent, data.status);
             }
         });
         window.ATM.events.subscribe('glossary:changed', (payload) => {
@@ -383,6 +424,27 @@ window.ATM.features = window.ATM.features || {};
             }
         });
         
+        window.ATM.events.subscribe('lang:changed', () => {
+            if (currentGame) {
+                const subtitleEl = document.getElementById('workspace-subtitle');
+                if (subtitleEl) {
+                    const engineLabel = subtitleEl.querySelector('[data-i18n="workspace.engine_label"]');
+                    if (engineLabel) engineLabel.textContent = t('workspace.engine_label');
+                    const transLabel = subtitleEl.querySelector('[data-i18n="workspace.translator_label"]');
+                    if (transLabel) transLabel.textContent = t('workspace.translator_label');
+                }
+            } else {
+                const titleEl = document.getElementById('workspace-title');
+                const subtitleEl = document.getElementById('workspace-subtitle');
+                if (titleEl && titleEl.getAttribute('data-i18n') === 'workspace.default_title') {
+                    titleEl.textContent = t('workspace.default_title');
+                }
+                if (subtitleEl && subtitleEl.getAttribute('data-i18n') === 'workspace.default_subtitle') {
+                    subtitleEl.textContent = t('workspace.default_subtitle');
+                }
+            }
+        });
+        
         // Listen for sync flag changes from other tabs
         window.addEventListener('storage', (e) => {
             if (e.key && currentGame && e.key === 'atm_needs_sync_' + currentGame.id) {
@@ -399,95 +461,14 @@ window.ATM.features = window.ATM.features || {};
         
         // We defer attaching the flag to window.ATM.Workspace below
     }
-
-    async function auditCoverage(gameId, engine) {
-        try {
-            const res = await window.ATM.api.get(`engines/coverage?game_id=${gameId}`);
-            const data = res;
-            const title = window.ATM.i18n ? window.ATM.i18n.t('workspace.coverage_title', { engine }) : `${engine} Coverage Report`;
-            const stats = window.ATM.i18n ? window.ATM.i18n.t('workspace.coverage_stats', {
-                total: data.total,
-                translated: data.translated,
-                untranslated: data.untranslated,
-                coverage: data.coverage_percent
-            }) : `Total: ${data.total}\nTranslated: ${data.translated}\nUntranslated: ${data.untranslated}\nCoverage: ${data.coverage_percent}%`;
-            window.ATM.Modals.info(title, stats);
-        } catch (e) {
-            const errMsg = window.ATM.i18n ? window.ATM.i18n.t('workspace.audit_failed', { engine }) : `Failed to audit ${engine} coverage.`;
-            window.ATM.Toast.show(errMsg, "error");
-        }
-    }
-
-    async function runExtractJob(gameId) {
-        try {
-            const res = await window.ATM.api.post('jobs/extract', { game_id: gameId });
-            if (res.error || res.status === 'error') {
-                const i18n = window.ATM.i18n;
-                const msg = (res.code && i18n ? i18n.t(res.code) : null)
-                    || (res.error && i18n ? i18n.t(res.error) : null)
-                    || res.error
-                    || (i18n ? i18n.t('workspace.extract_start_error') : 'Extract error');
-                window.ATM.Toast.show(msg, "error");
-                return;
-            }
-            if (res.status === 'already_running') {
-                const msg = window.ATM.i18n ? window.ATM.i18n.t('workspace.job_already_running') : 'Job is already running!';
-                window.ATM.Toast.show(msg, 'info');
-            } else {
-                const msg = window.ATM.i18n ? window.ATM.i18n.t('workspace.extract_started') : 'Extract job started.';
-                window.ATM.Toast.show(msg, 'success');
-            }
-            
-            const jobId = res.job_id;
-            if (!jobId) return;
-            
-            const container = document.getElementById(`job-progress-container-${gameId}`);
-            const textEl = document.getElementById(`job-progress-text-${gameId}`);
-            const barEl = document.getElementById(`job-progress-bar-${gameId}`);
-            
-            if (container) container.style.display = 'flex';
-            
-            if (window.ATM.ProgressManager) {
-                window.ATM.ProgressManager.start(
-                    gameId + '_extract',
-                    `jobs/${jobId}`,
-                    (status) => {
-                        if (status.status === 'running' || status.status === 'queued') {
-                            if (textEl) {
-                                textEl.textContent = status.message || (status.progress && status.progress.percent !== undefined ? `${status.progress.percent}%` : status.status);
-                            }
-                            if (barEl && status.progress && status.progress.percent !== undefined) {
-                                barEl.style.width = `${status.progress.percent}%`;
-                            }
-                        } else if (status.status === 'completed') {
-                            if (textEl) textEl.textContent = window.ATM.i18n ? window.ATM.i18n.t('status.completed') : 'Completed';
-                            if (barEl) barEl.style.width = '100%';
-                            setTimeout(() => { if (container) container.style.display = 'none'; }, 3000);
-                            const msg = window.ATM.i18n ? window.ATM.i18n.t('workspace.extract_completed') : 'Extract job completed!';
-                            window.ATM.Toast.show(msg, 'success');
-                        } else if (status.status === 'failed' || status.status === 'cancelled') {
-                            if (textEl) textEl.textContent = status.status;
-                            setTimeout(() => { if (container) container.style.display = 'none'; }, 3000);
-                            const msg = window.ATM.i18n ? window.ATM.i18n.t('workspace.extract_failed', { status: status.status }) : `Extract job ${status.status}`;
-                            window.ATM.Toast.show(msg, 'error');
-                        }
-                    }
-                );
-            }
-        } catch (e) {
-            const msg = window.ATM.i18n ? window.ATM.i18n.t('workspace.extract_start_error') : 'Failed to start extract job.';
-            window.ATM.Toast.show(msg, 'error');
-        }
-    }
-
     window.ATM.Workspace = {
         _progSubscribed: true,
         open,
-        auditCoverage,
-        runExtractJob,
         leave,
         mount,
-        startEditor
+        startEditor,
+        cleanup
     };
 })();
+
 

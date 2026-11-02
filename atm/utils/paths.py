@@ -33,11 +33,6 @@ def get_memory_dir() -> str:
     os.makedirs(path, exist_ok=True)
     return path
 
-def get_games_dir() -> str:
-    path = os.path.join(get_app_data_dir(), 'games')
-    os.makedirs(path, exist_ok=True)
-    return path
-
 def get_translations_dir() -> str:
     path = os.path.join(get_app_data_dir(), 'translations')
     os.makedirs(path, exist_ok=True)

@@ -82,6 +82,14 @@ class TranslatableString:
         if self.metadata is None:
             object.__setattr__(self, "metadata", {})
 
+    @property
+    def speaker(self) -> str | None:
+        return self.metadata.get("speaker") if self.metadata else None
+
+    @property
+    def context_prev(self) -> list[str]:
+        return list(self.metadata.get("context_prev", [])) if self.metadata else []
+
 
 # A friendly alias for adapters which use the more generic term "entry".
 TranslationEntry = TranslatableString
@@ -327,6 +335,26 @@ def restore_translation_tokens(text: object, replacements: Mapping[str, str]) ->
     return _API_PLACEHOLDER_RE.sub(replace, text)
 
 
+def _build_term_pattern(term: str, case_sensitive: bool = True) -> re.Pattern[str]:
+    flags = 0 if case_sensitive else re.IGNORECASE
+    prefix = r"\b" if term and term[0].isascii() and term[0].isalnum() else ""
+    suffix = r"\b" if term and term[-1].isascii() and term[-1].isalnum() else ""
+    return re.compile(rf"{prefix}{re.escape(term)}{suffix}", flags)
+
+
+def _transfer_casing(source_token: str, target_text: str) -> str:
+    """Transfer casing from source_token to target_text if appropriate."""
+    if not source_token or not target_text or not isinstance(target_text, str):
+        return target_text
+    # If source is ALL CAPS and len > 1 (e.g. VIRGIN)
+    if source_token.isupper() and len(source_token) > 1:
+        return target_text.upper()
+    # If source is TitleCase / Capitalized (e.g. Virgin) and target starts lowercase
+    if source_token[0].isupper() and target_text[0].islower():
+        return target_text[0].upper() + target_text[1:]
+    return target_text
+
+
 def protect_glossary_terms(
     text: str, glossary_terms: Mapping[str, object]
 ) -> tuple[str, dict[str, str]]:
@@ -336,25 +364,29 @@ def protect_glossary_terms(
     protected = text
     sorted_terms = sorted(glossary_terms.items(), key=lambda item: len(item[0]) if isinstance(item[0], str) else 0, reverse=True)
 
-    # Pass 1: EXACT CASE MATCH
+    # Pass 1: EXACT CASE MATCH (with word boundaries for ASCII/alphanumeric)
     for term, translation in sorted_terms:
         if not term or term.lower() == text.lower() or not isinstance(translation, str):
             continue
-        pattern = re.compile(re.escape(term))
+        pattern = _build_term_pattern(term, case_sensitive=True)
         def replace_exact(match: re.Match[str]) -> str:
+            matched_text = match.group(0)
+            adapted_translation = _transfer_casing(matched_text, translation)
             placeholder = f"<<{9000 + len(replacements)}>>"
-            replacements[placeholder] = translation
+            replacements[placeholder] = adapted_translation
             return placeholder
         protected = pattern.sub(replace_exact, protected)
 
-    # Pass 2: CASE-INSENSITIVE MATCH
+    # Pass 2: CASE-INSENSITIVE MATCH (with word boundaries for ASCII/alphanumeric)
     for term, translation in sorted_terms:
         if not term or term.lower() == text.lower() or not isinstance(translation, str):
             continue
-        pattern = re.compile(re.escape(term), re.IGNORECASE)
+        pattern = _build_term_pattern(term, case_sensitive=False)
         def replace_insensitive(match: re.Match[str]) -> str:
+            matched_text = match.group(0)
+            adapted_translation = _transfer_casing(matched_text, translation)
             placeholder = f"<<{9000 + len(replacements)}>>"
-            replacements[placeholder] = translation
+            replacements[placeholder] = adapted_translation
             return placeholder
         protected = pattern.sub(replace_insensitive, protected)
 
@@ -666,9 +698,25 @@ class TranslationPipeline:
             if glossary_value is _GLOSSARY_MISS:
                 glossary_value = generic_glossary.get(group.text, _GLOSSARY_MISS)
                 
-            # Case-insensitive fallback for full exact match
+            # Case-insensitive fallback for full exact match with Smart Casing
             if glossary_value is _GLOSSARY_MISS:
-                glossary_value = lower_generic_glossary.get(group.text.lower(), _GLOSSARY_MISS)
+                raw_val = lower_generic_glossary.get(group.text.lower(), _GLOSSARY_MISS)
+                if raw_val is not _GLOSSARY_MISS:
+                    glossary_value = _transfer_casing(group.text, str(raw_val))
+
+            # Quote-normalization fallback (e.g. group.text is '"Virgin"' while glossary has 'Virgin')
+            if glossary_value is _GLOSSARY_MISS:
+                t = group.text.strip()
+                if (t.startswith('"') and t.endswith('"') and len(t) >= 2) or (t.startswith("'") and t.endswith("'") and len(t) >= 2):
+                    quote = t[0]
+                    inner = t[1:-1]
+                    inner_val = generic_glossary.get(inner, _GLOSSARY_MISS)
+                    if inner_val is _GLOSSARY_MISS:
+                        raw_val = lower_generic_glossary.get(inner.lower(), _GLOSSARY_MISS)
+                        if raw_val is not _GLOSSARY_MISS:
+                            inner_val = _transfer_casing(inner, str(raw_val))
+                    if inner_val is not _GLOSSARY_MISS:
+                        glossary_value = f"{quote}{inner_val}{quote}"
                         
             if glossary_value is not _GLOSSARY_MISS:
                 stats.glossary_hits += 1
@@ -706,10 +754,20 @@ class TranslationPipeline:
             by_category.setdefault(group.category, []).append(group)
 
         for category, category_groups in by_category.items():
+            if stats.rate_limited or stats.api_errors > 0 or (is_cancelled and is_cancelled()):
+                break
             chunk_size = 50
             for i in range(0, len(category_groups), chunk_size):
                 chunk_groups = category_groups[i:i + chunk_size]
                 source_texts = [group.text for group in chunk_groups]
+                chunk_metadata = [
+                    {
+                        "speaker": group.occurrences[0].entry.speaker,
+                        "context_prev": group.occurrences[0].entry.context_prev,
+                    }
+                    if group.occurrences else {}
+                    for group in chunk_groups
+                ]
                 stats.api_calls += 1
                 stats.api_strings += len(source_texts)
                 
@@ -729,6 +787,7 @@ class TranslationPipeline:
                         glossary_terms=generic_glossary,
                         is_cancelled=is_cancelled,
                         progress_callback=batch_progress,
+                        chunk_metadata=chunk_metadata,
                     )
                     cache_batch = OrderedDict()
                     for group, translation in zip(chunk_groups, translated):
@@ -776,6 +835,7 @@ class TranslationPipeline:
         glossary_terms: Mapping[str, object] | None = None,
         is_cancelled = None,
         progress_callback = None,
+        chunk_metadata: Sequence[Mapping[str, Any]] | None = None,
     ) -> list[object]:
         if self.translator is None:
             self.log.warning(
@@ -804,14 +864,25 @@ class TranslationPipeline:
             glossary_maps.append(glossary_replacements)
 
         try:
-            raw_result = method(
-                protected_texts,
-                target_lang=target_lang,
-                source_lang=source_lang,
-                category=category,
-                is_cancelled=is_cancelled,
-                progress_callback=progress_callback,
-            )
+            try:
+                raw_result = method(
+                    protected_texts,
+                    target_lang=target_lang,
+                    source_lang=source_lang,
+                    category=category,
+                    is_cancelled=is_cancelled,
+                    progress_callback=progress_callback,
+                    chunk_metadata=chunk_metadata,
+                )
+            except TypeError:
+                raw_result = method(
+                    protected_texts,
+                    target_lang=target_lang,
+                    source_lang=source_lang,
+                    category=category,
+                    is_cancelled=is_cancelled,
+                    progress_callback=progress_callback,
+                )
         except (RateLimitError, ValueError):
             raise
         except Exception as exc:  # API failures must not cause unsafe write-back.

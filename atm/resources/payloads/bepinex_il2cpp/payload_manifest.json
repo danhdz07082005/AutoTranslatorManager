@@ -1,0 +1,13 @@
+{
+  "id": "bepinex_il2cpp",
+  "name": "BepInEx 6 IL2CPP (Legacy / Standard)",
+  "backend": "il2cpp",
+  "bepinex_version": "6.0.0-be.788",
+  "xunity_version": "5.6.3.1",
+  "arch": [
+    "x64"
+  ],
+  "min_metadata_version": null,
+  "max_metadata_version": 29,
+  "max_unity_major": 2021
+}

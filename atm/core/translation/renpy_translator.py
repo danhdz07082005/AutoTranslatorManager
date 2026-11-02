@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
+import time
 from typing import Callable, Mapping, Sequence
 
 from atm.config.schema import GameProfile
+from atm.core.deployment.process_monitor import ProcessMonitor
 from atm.core.translation.translators import RateLimitError
 from atm.core.translation.renpy_tl_generator import (
     RenPyTLGenerator,
@@ -71,6 +73,67 @@ class RenPyTranslator:
 
         generator = self._make_generator(Path(project_path), language)
         return generator.write_translations(translations)
+
+    def sync_workspace(self, profile: GameProfile) -> dict:
+        """Fast offline synchronization for Ren'Py: applies Editor edits and Glossary to .rpy translation files without API calls."""
+        project_path = Path(profile.exe_path).expanduser().parent
+        lang = getattr(profile, "output_lang", "vi") or "vi"
+        
+        # Load entries from templates
+        generator = self._make_generator(project_path, lang)
+        template_entries = generator.parse_templates()
+        dialogue_entries = generator.parse_dialogue_blocks()
+        if not template_entries and not dialogue_entries:
+            return {"status": "success", "written": 0}
+            
+        glossary_dict = getattr(profile, "glossary", {}) or {}
+        lower_glossary = {k.lower(): v for k, v in glossary_dict.items() if isinstance(k, str) and isinstance(v, str)}
+
+        from atm.storage.repositories.sqlite_game_lines import SQLiteGameLinesRepository
+        from atm.storage.repositories.translation_repository import TRANSLATIONS_DIR
+        repo = SQLiteGameLinesRepository(os.path.join(TRANSLATIONS_DIR, "translation_cache.db"))
+        if glossary_dict:
+            repo.apply_glossary_overrides(profile.id, glossary_dict)
+        db_lines = repo.get_all_by_game(profile.id)
+
+        from atm.core.translation.pipeline import _transfer_casing
+        
+        # 1. Sync UI strings (old/new pairs)
+        string_translations: dict[str, str] = {}
+        for entry in template_entries:
+            orig = entry.old
+            if orig in glossary_dict:
+                string_translations[orig] = str(glossary_dict[orig])
+                continue
+            if orig.lower() in lower_glossary:
+                string_translations[orig] = _transfer_casing(orig, str(lower_glossary[orig.lower()]))
+                continue
+            if orig in db_lines and db_lines[orig]:
+                string_translations[orig] = db_lines[orig]
+                continue
+
+        # 2. Sync Dialogue blocks
+        dialogue_translations: dict[str, str] = {}
+        for d_entry in dialogue_entries:
+            orig = d_entry.text
+            if orig in glossary_dict:
+                dialogue_translations[orig] = str(glossary_dict[orig])
+                continue
+            if orig.lower() in lower_glossary:
+                dialogue_translations[orig] = _transfer_casing(orig, str(lower_glossary[orig.lower()]))
+                continue
+            if orig in db_lines and db_lines[orig]:
+                dialogue_translations[orig] = db_lines[orig]
+                continue
+
+        written = 0
+        if string_translations:
+            written += generator.write_translations(string_translations)
+        if dialogue_translations:
+            written += generator.write_dialogue_translations(dialogue_translations)
+
+        logger.info(f"[RenPy Fast Sync] Successfully synced {written} translations ({len(string_translations)} strings, {len(dialogue_translations)} dialogue) to {lang} templates.")
+        return {"status": "success", "written": written}
 
     def _get_translator(self, profile: GameProfile) -> BaseTranslator:
         if self._translator_factory is not None:
@@ -337,6 +400,21 @@ class RenPyTranslator:
         if is_aborted:
             logger.info("Translation cancelled by user. Writing partial progress to Workspace...")
 
+        # Post-flight Guard: If user opened the game while translation was running,
+        # safely wait for the process to close before writing files to prevent Windows file locks / parsing errors.
+        if ProcessMonitor.is_game_running(profile.exe_path):
+            logger.info("Ren'Py game is currently running. Waiting for process to close before writing translations...")
+            if progress_callback:
+                try:
+                    progress_callback(total, total, "translation.waiting_for_game_close", {"game": profile.game_name})
+                except TypeError:
+                    progress_callback(total, total, "translation.waiting_for_game_close")
+            while ProcessMonitor.is_game_running(profile.exe_path):
+                if self._is_cancelled(is_cancelled):
+                    logger.info("Translation cancelled while waiting for game to close.")
+                    return False
+                time.sleep(1.0)
+
         # ── Write back both types ───────────────────────────────────────
         updated_strings = generator.write_translations(string_translations)
         updated_dialogue = generator.write_dialogue_translations(dialogue_translations)
@@ -435,20 +513,3 @@ class RenPyTranslator:
         except OSError as exc:
             logger.warning("Could not write language config injection: %s", exc)
 
-    @staticmethod
-    def remove_language_injection(game_path: Path) -> bool:
-        """Remove the ATM language config injection file if it exists.
-
-        Call this when the user wants to revert a game to its original language.
-        Returns True if a file was removed.
-        """
-
-        inject_file = game_path / "atm_language_config.rpy"
-        if inject_file.exists():
-            try:
-                inject_file.unlink()
-                logger.info("Removed language config injection: %s", inject_file)
-                return True
-            except OSError as exc:
-                logger.warning("Could not remove language config injection: %s", exc)
-        return False

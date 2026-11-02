@@ -1,6 +1,8 @@
 window.ATM = window.ATM || {};
 
 window.ATM.Data = (function() {
+    const t = (k, p) => (window.ATM.i18n ? window.ATM.i18n.t(k, p) : k);
+
     return {
         init: () => {
             const refreshBtn = document.getElementById('data-refresh-btn');
@@ -16,13 +18,11 @@ window.ATM.Data = (function() {
                     const keep = (isNaN(rawVal) || rawVal < 0) ? 10 : rawVal;
                     window.ATM.api.post('data/clear', { type: 'cache', keep: keep })
                         .then(() => {
-                            const clearedMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.cache_cleared', 'Cache cleared successfully.') : 'Cache cleared successfully.';
-                            if (window.ATM.Toast) window.ATM.Toast.show(clearedMsg, 'success');
+                            if (window.ATM.Toast) window.ATM.Toast.show(t('toast.cache_cleared'), 'success');
                             window.ATM.Data.refresh(true);
                         })
                         .catch((err) => {
-                            const clearErr = window.ATM.i18n ? window.ATM.i18n.t('toast.clear_cache_error', 'Error clearing cache') : 'Error clearing cache';
-                            if (window.ATM.Toast) window.ATM.Toast.show(err.message || clearErr, 'error');
+                            if (window.ATM.Toast) window.ATM.Toast.show(err.message || t('toast.clear_cache_error'), 'error');
                         });
                 });
             }
@@ -30,20 +30,18 @@ window.ATM.Data = (function() {
             const btnClearAllCache = document.getElementById('data-clear-all-cache-btn');
             if (btnClearAllCache) {
                 btnClearAllCache.addEventListener('click', async () => {
-                    const msg = window.ATM.i18n ? window.ATM.i18n.t('data.clear_all_confirm', 'Are you sure you want to clear all cache?') : 'Are you sure you want to clear all cache?';
+                    const msg = t('data.clear_all_confirm');
                     if (await window.ATM.Modals.confirm(msg)) {
                         window.ATM.api.post('data/clear', { type: 'cache', keep: 0 })
                             .then(() => {
-                                const clearedMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.cache_cleared', 'Cache cleared successfully.') : 'Cache cleared successfully.';
-                                if (window.ATM.Toast) window.ATM.Toast.show(clearedMsg, 'success');
+                                if (window.ATM.Toast) window.ATM.Toast.show(t('toast.cache_cleared'), 'success');
                                 if (window.ATM.events) {
                                     window.ATM.events.publish('cache:cleared', {});
                                     window.ATM.events.publish('cache:synced', {});
                                 }
                                 window.ATM.Data.refresh(true);
                             }).catch((err) => {
-                                const clearErrAll = window.ATM.i18n ? window.ATM.i18n.t('toast.clear_cache_error_all', 'Error clearing all cache') : 'Error clearing all cache';
-                                if (window.ATM.Toast) window.ATM.Toast.show(err.message || clearErrAll, 'error');
+                                if (window.ATM.Toast) window.ATM.Toast.show(err.message || t('toast.clear_cache_error_all'), 'error');
                             });
                     }
                 });
@@ -52,19 +50,17 @@ window.ATM.Data = (function() {
             const btnClearTM = document.getElementById('data-clear-tm-btn');
             if (btnClearTM) {
                 btnClearTM.addEventListener('click', async () => {
-                    const msg = window.ATM.i18n ? window.ATM.i18n.t('data.clear_tm_confirm', 'Clear all translation memory?') : 'Clear all translation memory?';
+                    const msg = t('data.clear_tm_confirm');
                     if (await window.ATM.Modals.confirm(msg)) {
                         window.ATM.api.post('data/clear', { type: 'tm' })
                             .then(() => {
-                                const tmClearedMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.tm_cleared', 'Translation memory cleared.') : 'Translation memory cleared.';
-                                if (window.ATM.Toast) window.ATM.Toast.show(tmClearedMsg, 'success');
+                                if (window.ATM.Toast) window.ATM.Toast.show(t('toast.tm_cleared'), 'success');
                                 if (window.ATM.events) {
                                     window.ATM.events.publish('glossary:changed', {});
                                 }
                                 window.ATM.Data.refresh(true);
                             }).catch((err) => {
-                                const tmErr = window.ATM.i18n ? window.ATM.i18n.t('toast.tm_error', 'Error clearing TM') : 'Error clearing TM';
-                                if (window.ATM.Toast) window.ATM.Toast.show(err.message || tmErr, 'error');
+                                if (window.ATM.Toast) window.ATM.Toast.show(err.message || t('toast.tm_error'), 'error');
                             });
                     }
                 });
@@ -74,14 +70,42 @@ window.ATM.Data = (function() {
             if (btnOpenFolder) {
                 btnOpenFolder.addEventListener('click', () => {
                     window.ATM.api.post('data/open_folder').catch((err) => {
-                        const folderErr = window.ATM.i18n ? window.ATM.i18n.t('toast.folder_error', 'Error opening folder') : 'Error opening folder';
-                        if (window.ATM.Toast) window.ATM.Toast.show(err.message || folderErr, 'error');
+                        if (window.ATM.Toast) window.ATM.Toast.show(err.message || t('toast.folder_error'), 'error');
                     });
                 });
             }
             if (window.ATM.events) {
                 window.ATM.events.subscribe('lang:changed', () => {
                     window.ATM.Data.refresh(true);
+                });
+                window.ATM.events.subscribe('game:deleted', (payload) => {
+                    if (!payload || !payload.gameId) return;
+                    const row = document.getElementById('data-card-' + payload.gameId) || document.querySelector(`.data-card[data-game-id="${payload.gameId}"]`);
+                    if (row) {
+                        if (payload.purgeData) {
+                            row.remove();
+                            const listContainer = document.getElementById('game-data-list');
+                            if (listContainer && listContainer.querySelectorAll('.data-card').length === 0) {
+                                const emptyDiv = document.createElement('div');
+                                emptyDiv.className = 'text-secondary';
+                                emptyDiv.style.padding = '10px';
+                                emptyDiv.setAttribute('data-i18n', 'data.no_games');
+                                emptyDiv.textContent = t('data.no_games');
+                                listContainer.appendChild(emptyDiv);
+                            }
+                        } else {
+                            let removedBadge = row.querySelector('.removed-from-library-badge');
+                            if (!removedBadge) {
+                                removedBadge = document.createElement('span');
+                                removedBadge.className = 'engine-badge removed-from-library-badge';
+                                removedBadge.style.marginLeft = '6px';
+                                removedBadge.setAttribute('data-i18n', 'data.removed_from_library');
+                                removedBadge.textContent = t('data.removed_from_library');
+                                const titleDiv = row.querySelector('.data-card-title');
+                                if (titleDiv) titleDiv.appendChild(removedBadge);
+                            }
+                        }
+                    }
                 });
             }
         },
@@ -115,31 +139,28 @@ window.ATM.Data = (function() {
                         emptyDiv.className = 'text-secondary';
                         emptyDiv.style.padding = '10px';
                         emptyDiv.setAttribute('data-i18n', 'data.no_games');
-                        emptyDiv.textContent = window.ATM.i18n ? window.ATM.i18n.t('data.no_games', 'No game data found.') : 'No game data found.';
+                        emptyDiv.textContent = t('data.no_games');
                         listContainer.appendChild(emptyDiv);
                     } else {
                         res.games.forEach(g => {
                             const sizeKb = g.size_kb !== undefined ? Number(g.size_kb).toFixed(1) : ((g.entries || 0) * 150 / 1024).toFixed(1);
                             const row = document.createElement('div');
                             row.className = 'data-card';
+                            row.id = 'data-card-' + g.id;
+                            row.setAttribute('data-game-id', g.id);
                             row.style.display = 'flex';
                             row.style.alignItems = 'center';
                             row.style.justifyContent = 'space-between';
                             row.style.padding = '10px';
                             row.style.marginBottom = '10px';
                             
-                            const nameText = window.ATM.i18n ? window.ATM.i18n.t('data.game_name', 'Tên Game: ') : 'Tên Game: ';
-                            const folderText = window.ATM.i18n ? window.ATM.i18n.t('data.folder', 'Thư mục: ') : 'Thư mục: ';
-                            const entriesText = window.ATM.i18n ? window.ATM.i18n.t('data.entries_count', 'Số câu: ') : 'Số câu: ';
-                            const termsText = window.ATM.i18n ? window.ATM.i18n.t('data.terms_count', 'Thuật ngữ: ') : 'Thuật ngữ: ';
-                            const sizeText = window.ATM.i18n ? window.ATM.i18n.t('data.size_display', 'Kích thước (Size): ') : 'Kích thước (Size): ';
-                            
                             const infoDiv = document.createElement('div');
 
                             const titleDiv = document.createElement('div');
+                            titleDiv.className = 'data-card-title';
                             titleDiv.style.fontWeight = 'bold';
                             titleDiv.style.marginBottom = '4px';
-                            titleDiv.textContent = `${nameText}${g.name || ''} `;
+                            titleDiv.textContent = `${t('data.game_name')}${g.name || t('data.orphaned_game')} `;
 
                             const engineBadge = document.createElement('span');
                             engineBadge.className = 'engine-badge';
@@ -147,32 +168,44 @@ window.ATM.Data = (function() {
                             engineBadge.textContent = g.engine === 'Bakin' ? 'Bakin (BETA)' : (g.engine || '');
                             titleDiv.appendChild(engineBadge);
 
+                            if (g.is_deleted) {
+                                const removedBadge = document.createElement('span');
+                                removedBadge.className = 'engine-badge removed-from-library-badge';
+                                removedBadge.style.marginLeft = '6px';
+                                removedBadge.setAttribute('data-i18n', 'data.removed_from_library');
+                                removedBadge.textContent = t('data.removed_from_library');
+                                titleDiv.appendChild(removedBadge);
+                            }
+
                             const folderDiv = document.createElement('div');
                             folderDiv.style.fontSize = '12px';
                             folderDiv.style.color = 'var(--text-secondary)';
                             folderDiv.style.marginBottom = '4px';
-                            folderDiv.textContent = `${folderText}${g.folder || ''}`;
+                            folderDiv.textContent = `${t('data.folder')}${g.folder || ''}`;
 
                             const statsDiv = document.createElement('div');
                             statsDiv.style.fontSize = '12px';
                             statsDiv.style.color = 'var(--text-secondary)';
 
                             const entriesSpan = document.createElement('span');
-                            entriesSpan.textContent = entriesText;
+                            entriesSpan.setAttribute('data-i18n', 'data.entries_count');
+                            entriesSpan.textContent = t('data.entries_count');
                             const entriesStrong = document.createElement('strong');
                             entriesStrong.textContent = String(g.entries || 0);
 
                             const sep1 = document.createTextNode(' | ');
 
                             const termsSpan = document.createElement('span');
-                            termsSpan.textContent = termsText;
+                            termsSpan.setAttribute('data-i18n', 'data.terms_count');
+                            termsSpan.textContent = t('data.terms_count');
                             const termsStrong = document.createElement('strong');
                             termsStrong.textContent = String(g.terms || 0);
 
                             const sep2 = document.createTextNode(' | ');
 
                             const sizeSpan = document.createElement('span');
-                            sizeSpan.textContent = sizeText;
+                            sizeSpan.setAttribute('data-i18n', 'data.size_display');
+                            sizeSpan.textContent = t('data.size_display');
                             const sizeStrong = document.createElement('strong');
                             sizeStrong.textContent = `${sizeKb} KB`;
 
@@ -196,14 +229,16 @@ window.ATM.Data = (function() {
                             const btnKeep = document.createElement('button');
                             btnKeep.className = 'btn-secondary btn-clear-keep';
                             btnKeep.setAttribute('data-id', g.id);
-                            btnKeep.title = window.ATM.i18n ? (window.ATM.i18n.t('data.keep_clear') || 'Clear & Keep N') : 'Clear & Keep';
-                            btnKeep.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
+                            btnKeep.setAttribute('data-i18n-title', 'data.keep_clear');
+                            btnKeep.title = t('data.keep_clear');
+                            btnKeep.replaceChildren(window.ATM.dom.svg('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>'));
 
                             const btnClearAll = document.createElement('button');
                             btnClearAll.className = 'btn-delete btn-clear-all';
                             btnClearAll.setAttribute('data-id', g.id);
-                            btnClearAll.title = window.ATM.i18n ? (window.ATM.i18n.t('data.clear_all') || 'Clear All') : 'Clear All';
-                            btnClearAll.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>';
+                            btnClearAll.setAttribute('data-i18n-title', 'data.clear_all');
+                            btnClearAll.title = t('data.clear_all');
+                            btnClearAll.replaceChildren(window.ATM.dom.svg('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>'));
 
                             actionsDiv.appendChild(btnKeep);
                             actionsDiv.appendChild(btnClearAll);
@@ -216,14 +251,13 @@ window.ATM.Data = (function() {
                         listContainer.querySelectorAll('.btn-clear-all').forEach(btn => {
                             btn.addEventListener('click', async (e) => {
                                 const gameId = e.currentTarget.getAttribute('data-id');
-                                const msg = window.ATM.i18n ? window.ATM.i18n.t('data.clear_game_confirm', 'Are you sure you want to clear this game data?') : 'Are you sure you want to clear this game data?';
+                                const msg = t('data.clear_game_confirm');
                                 const agreed = await window.ATM.Modals.confirm(msg);
                                 if (agreed) {
                                     try {
                                         const res = await window.ATM.api.post('data/clear', { type: 'game_all', game_id: gameId });
                                         if (res.status === 'success') {
-                                            const clearedMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.clear_game_success', 'Cleared') : 'Cleared';
-                                            if (window.ATM.Toast) window.ATM.Toast.show(clearedMsg, "success");
+                                            if (window.ATM.Toast) window.ATM.Toast.show(t('toast.clear_game_success'), "success");
                                             if (window.ATM.events) {
                                                 window.ATM.events.publish('glossary:changed', { gameId: gameId });
                                                 window.ATM.events.publish('cache:updated', { gameId: gameId });
@@ -233,8 +267,7 @@ window.ATM.Data = (function() {
                                         }
                                     } catch (err) {
                                         console.error(err);
-                                        const errorPrefix = window.ATM.i18n ? window.ATM.i18n.t('toast.clear_error', 'Clear error: ') : 'Clear error: ';
-                                        if (window.ATM.Toast) window.ATM.Toast.show(errorPrefix + (err.message || 'Error'), 'error');
+                                        if (window.ATM.Toast) window.ATM.Toast.show(`${t('toast.clear_error')}: ${err.message || 'Error'}`, 'error');
                                     }
                                 }
                             });
@@ -243,44 +276,40 @@ window.ATM.Data = (function() {
                         listContainer.querySelectorAll('.btn-clear-keep').forEach(btn => {
                             btn.addEventListener('click', async (e) => {
                                 const gameId = e.currentTarget.getAttribute('data-id');
-                                const promptMsg = window.ATM.i18n ? window.ATM.i18n.t('data.keep_prompt', '') : '';
+                                const promptMsg = t('data.keep_prompt');
                                 const input = await window.ATM.Modals.prompt(promptMsg, "5000");
                                 if (input !== null && input !== "") {
                                     const keepCount = parseInt(input, 10);
                                     if (isNaN(keepCount) || keepCount < 0) {
-                                        const invalidNumMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.invalid_number', 'Please enter a valid number.') : 'Please enter a valid number.';
-                                        if (window.ATM.Toast) window.ATM.Toast.show(invalidNumMsg, "error");
+                                        if (window.ATM.Toast) window.ATM.Toast.show(t('toast.invalid_number'), "error");
                                         return;
                                     }
                                     window.ATM.api.post('data/clear', { type: 'game_lines', game_id: gameId, keep: keepCount })
                                         .then(() => {
-                                            const successMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.game_cleared', 'Game data cleared successfully.') : 'Game data cleared successfully.';
-                                            if (window.ATM.Toast) window.ATM.Toast.show(successMsg, 'success');
+                                            if (window.ATM.Toast) window.ATM.Toast.show(t('toast.game_cleared'), 'success');
                                             if (window.ATM.events) {
                                                 window.ATM.events.publish('cache:updated', { gameId: gameId });
                                                 window.ATM.events.publish('editor:reload', { gameId: gameId });
                                             }
                                             window.ATM.Data.refresh(true);
                                         }).catch(err => {
-                                            const errorPrefix = window.ATM.i18n ? window.ATM.i18n.t('toast.clear_error', 'Clear error: ') : 'Clear error: ';
-                                            if (window.ATM.Toast) window.ATM.Toast.show(errorPrefix + (err.message || 'Error'), 'error');
+                                            if (window.ATM.Toast) window.ATM.Toast.show(`${t('toast.clear_error')}: ${err.message || 'Error'}`, 'error');
                                         });
                                 }
                             });
                         });
                         
-                        if (window.ATM.i18n) window.ATM.i18n.updateDOM();
+                        if (window.ATM.i18n) window.ATM.i18n.updateDOM(listContainer);
                     }
                 }
 
                 if (!silent && window.ATM.Toast) {
-                    const refreshedMsg = window.ATM.i18n ? (window.ATM.i18n.t('toast.stats_refreshed') || '') : '';
+                    const refreshedMsg = t('toast.stats_refreshed');
                     if (refreshedMsg) window.ATM.Toast.show(refreshedMsg);
                 }
             } catch (e) {
                 console.error('Data stats error:', e);
-                const statsErrMsg = window.ATM.i18n ? window.ATM.i18n.t('toast.stats_error', 'Error loading stats') : 'Error loading stats';
-                if (window.ATM.Toast) window.ATM.Toast.show(statsErrMsg, 'error');
+                if (window.ATM.Toast) window.ATM.Toast.show(t('toast.stats_error'), 'error');
             }
         }
     };

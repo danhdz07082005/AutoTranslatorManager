@@ -55,11 +55,31 @@ def isolate_test_environment(tmp_path, monkeypatch):
     # Reset singletons
     TranslationCache._instance = None
     TranslationMemory._instance = None
+    try:
+        from atm.core.lifecycle import ApplicationLifecycle
+        ApplicationLifecycle._instance = None
+    except Exception:
+        pass
+    try:
+        from atm.core.translation.limiter import ProviderLimiter
+        ProviderLimiter._instance = None
+    except Exception:
+        pass
     
     yield sandbox_data
     
     TranslationCache._instance = None
     TranslationMemory._instance = None
+    try:
+        from atm.core.lifecycle import ApplicationLifecycle
+        ApplicationLifecycle._instance = None
+    except Exception:
+        pass
+    try:
+        from atm.core.translation.limiter import ProviderLimiter
+        ProviderLimiter._instance = None
+    except Exception:
+        pass
 
 
 @pytest.fixture
