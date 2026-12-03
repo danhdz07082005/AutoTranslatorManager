@@ -54,6 +54,7 @@ function initWorkspace() {
     try {
         if (window.ATM.Theme) window.ATM.Theme.init();
         if (window.ATM.Modals) window.ATM.Modals.init();
+        if (window.ATM.LicenseModal) window.ATM.LicenseModal.init();
         if (window.ATM.Games) window.ATM.Games.init();
         if (window.ATM.Settings) window.ATM.Settings.init();
         if (window.ATM.Data) window.ATM.Data.init();

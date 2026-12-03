@@ -419,6 +419,20 @@ def create_fastapi_app(api) -> FastAPI:
         return JSONResponse(res)
 
     # ==========================================
+    # [PAYWALL HOOK 3/3] License & Quota Routes
+    # ==========================================
+    @app.get("/api/license/status")
+    def get_license_status():
+        res = api.get_license_status()
+        return JSONResponse(res, headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"})
+
+    @app.post("/api/license/activate")
+    async def activate_license(request: Request):
+        body = await _parse_json_dict(request)
+        res = await run_in_threadpool(api.activate_license, str(body.get("key") or ""))
+        return JSONResponse(res)
+
+    # ==========================================
     # 4. Root HTML & Static Files
     # ==========================================
     

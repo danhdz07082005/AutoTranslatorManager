@@ -1215,6 +1215,15 @@ window.ATM.Games = (function() {
                     await promptAndRestartAsAdmin();
                     return;
                 }
+
+                // [PAYWALL HOOK] Open PRO License Modal from the 4th new game onwards
+                if (res.status === 'payment_required') {
+                    updateCardPartial(card, 'READY');
+                    if (window.ATM.LicenseModal) {
+                        window.ATM.LicenseModal.open(res);
+                    }
+                    return;
+                }
                 
                 if (res.status === 'unicode_error') {
                     updateCardPartial(card, 'READY');

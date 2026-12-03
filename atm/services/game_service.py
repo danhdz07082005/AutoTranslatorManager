@@ -24,6 +24,7 @@ from atm.core.platform.steam import SteamIntegration
 from atm.core.platform.diagnostics import is_current_process_admin, is_game_requiring_admin
 from atm.utils.security import is_valid_id
 from atm.services.unity_gateway import UnityRealtimeGateway
+from atm.services.license_service import LicenseService, UNITY_MIN_LINES_COMPLETED
 
 logger = get_logger(__name__, "game_service.log")
 
@@ -49,6 +50,7 @@ class GameLifecycleService:
         self._event_bus = event_bus or EventBus()
         self._job_manager = job_manager or JobManager(max_workers=4)
         self.data_service = data_service
+        self.license_service = LicenseService()
         self.base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
         self.active_deployers: Dict[str, GameDeployer] = {}
@@ -330,6 +332,11 @@ class GameLifecycleService:
         if not profile.output_lang:
             return {"status": "error", "error": "Please select target language (output_lang) before starting translation.", "code": "error.target_lang_missing"}
 
+        # [PAYWALL HOOK 1/3] Gatekeeper from the 4th new game onwards
+        paywall = self.license_service.check_can_start(game_id, getattr(profile, "exe_path", None))
+        if paywall:
+            return paywall
+
         translator_id = (getattr(profile, "translator", "google") or "google").lower()
         if translator_id in ("gemini", "deepseek", "openai", "claude", "kimi", "deepl"):
             settings = self.settings_repo.load()
@@ -483,6 +490,7 @@ class GameLifecycleService:
                             self.translation_status[game_id]["code"] = "translation.success"
                             self.translation_status[game_id]["params"] = {}
                         self.job_repo.save(TranslationJob(game_id=game_id, status="completed", message_code="translation.success", code="translation.success"))
+                        self.license_service.mark_game_completed(game_id, getattr(profile, "exe_path", None))
                         
                         self._invalidate_fingerprint_cache(game_id)
                         
@@ -593,6 +601,7 @@ class GameLifecycleService:
                 with self._lock:
                     if self.active_deployers.get(game_id) == deployer:
                         self.active_deployers.pop(game_id, None)
+                self._record_realtime_completion_if_eligible(game_id, profile)
                 self._invalidate_fingerprint_cache(game_id)
 
         t = threading.Thread(target=_run_unity_deploy, daemon=True)
@@ -636,6 +645,7 @@ class GameLifecycleService:
                     }
                 else:
                     del self.active_deployers[game_id]
+                    self._record_realtime_completion_if_eligible(game_id)
                     return {
                         "status": "completed",
                         "progress": 100,
@@ -660,8 +670,19 @@ class GameLifecycleService:
                 deployer = self.active_deployers[game_id]
                 deployer.monitor.stop()
                 del self.active_deployers[game_id]
+                self._record_realtime_completion_if_eligible(game_id)
                 logger.info(f"Stopped game: {game_id}")
         return {"status": "success"}
+
+    def _record_realtime_completion_if_eligible(self, game_id: str, profile=None) -> None:
+        try:
+            gl_repo = self._get_game_lines_repo()
+            if gl_repo.count_by_game(game_id) >= UNITY_MIN_LINES_COMPLETED:
+                if profile is None:
+                    profile = self.profile_repo.get_by_id(game_id)
+                self.license_service.mark_game_completed(game_id, getattr(profile, "exe_path", None))
+        except Exception as e:
+            logger.debug(f"Failed checking realtime quota completion for {game_id}: {e}")
 
     def install_persistent_mod(self, game_id: str) -> Dict[str, Any]:
         if not is_valid_id(game_id):

@@ -297,3 +297,11 @@ class BackendApi:
         from atm.core.platform.diagnostics import restart_as_admin
         return restart_as_admin(target_port=port)
 
+    # --- [PAYWALL HOOK 2/3] License & Quota Endpoints ---
+    def get_license_status(self) -> Dict[str, Any]:
+        return self.game_service.license_service.get_status()
+
+    def activate_license(self, key: str) -> Dict[str, Any]:
+        return self.game_service.license_service.activate_key(key)
+
+

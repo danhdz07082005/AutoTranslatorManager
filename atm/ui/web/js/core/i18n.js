@@ -470,6 +470,27 @@ window.ATM.core = window.ATM.core || {};
             "goodbye.message": "Cảm ơn bạn đã sử dụng ATM. Hẹn gặp lại!",
             "sidebar.pin_tooltip": "Ghim thanh bên",
             "sidebar.unpin_tooltip": "Bỏ ghim thanh bên",
+
+            // === LICENSE / PAYWALL ===
+            "license.badge_free": "Gói Free ({used}/{limit} game)",
+            "license.badge_pro": "✓ Bản quyền PRO",
+            "license.modal_title": "Kích hoạt Bản quyền PRO",
+            "license.freemium_desc": "Miễn phí trọn vẹn {limit} tựa game đầu tiên (đã dùng {used}/{limit}). Từ game thứ 4, vui lòng nhập License Key (Pro) để tiếp tục mở khóa không giới hạn.",
+            "license.howto_buy": "Hướng dẫn nhận Key: Chuyển khoản với nội dung \"mua sản phẩm\" và liên hệ nhà phát triển để nhận mã License Key (mỗi Key chỉ kích hoạt 1 lần duy nhất).",
+            "license.key_placeholder": "ATM-XXXX-XXXX-XXXX-XXXX",
+            "license.btn_activate": "Kích hoạt ngay",
+            "license.activating": "Đang xác thực...",
+            "license.pro_active_msg": "Thiết bị này đã kích hoạt Bản quyền PRO vĩnh viễn ({key}). Bạn có thể dịch không giới hạn tựa game!",
+            "license.activate_success": "Kích hoạt Bản quyền PRO thành công! Đã mở khóa không giới hạn.",
+            "license.limit_reached": "Bạn đã dùng hết 3 lượt dịch game miễn phí đầu tiên. Vui lòng nhập License Key Pro để tiếp tục.",
+            "license.invalid_key": "Mã License Key không hợp lệ hoặc sai định dạng. Vui lòng kiểm tra lại!",
+            "license.key_already_used": "Mã License Key này đã được sử dụng trên một thiết bị khác!",
+            "license.key_not_found": "Không tìm thấy mã License Key này trên hệ thống!",
+            "license.network_error": "Không thể kết nối máy chủ xác thực Key. Vui lòng kiểm tra kết nối mạng!",
+            "license.server_not_configured": "Chưa cấu hình URL xác thực Key (APPS_SCRIPT_VERIFY_URL trong license_service.py).",
+            "license.server_error": "Máy chủ xác thực phản hồi không hợp lệ. Vui lòng thử lại sau.",
+            "license.invalid_signature": "Chữ ký xác thực từ máy chủ không khớp!",
+            "license.activation_failed": "Kích hoạt thất bại. Vui lòng kiểm tra lại mã Key.",
         },
         'en': {
             // === COMMON ===
@@ -936,6 +957,27 @@ window.ATM.core = window.ATM.core || {};
             "goodbye.message": "Thank you for using ATM. See you again!",
             "sidebar.pin_tooltip": "Pin sidebar",
             "sidebar.unpin_tooltip": "Unpin sidebar",
+
+            // === LICENSE / PAYWALL ===
+            "license.badge_free": "Free Plan ({used}/{limit} games)",
+            "license.badge_pro": "✓ PRO Activated",
+            "license.modal_title": "Activate PRO License",
+            "license.freemium_desc": "Enjoy your first {limit} completed games completely free ({used}/{limit} used). Starting from the 4th game, please enter a PRO License Key for unlimited translations.",
+            "license.howto_buy": "How to get a Key: Transfer with memo \"mua sản phẩm\" and contact the developer to receive your one-time License Key.",
+            "license.key_placeholder": "ATM-XXXX-XXXX-XXXX-XXXX",
+            "license.btn_activate": "Activate Now",
+            "license.activating": "Verifying...",
+            "license.pro_active_msg": "This device has a permanent PRO License ({key}). Enjoy unlimited game translations!",
+            "license.activate_success": "PRO License activated successfully! Unlimited games unlocked.",
+            "license.limit_reached": "You have used all 3 free game translations. Please enter a PRO License Key to continue.",
+            "license.invalid_key": "Invalid License Key format or checksum. Please check again!",
+            "license.key_already_used": "This License Key has already been redeemed on another device!",
+            "license.key_not_found": "License Key not found in the registry!",
+            "license.network_error": "Could not reach the license verification server. Please check your internet connection!",
+            "license.server_not_configured": "License verification server URL is not configured yet (APPS_SCRIPT_VERIFY_URL).",
+            "license.server_error": "Unexpected response from verification server. Please try again.",
+            "license.invalid_signature": "Server activation signature mismatch!",
+            "license.activation_failed": "Activation failed. Please verify your License Key.",
         }
     };
 
