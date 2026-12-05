@@ -912,6 +912,7 @@ window.ATM.Games = (function() {
         }
         else if (state === 'COMPLETE') {
             btnStart.className = "btn-icon btn-warning btn-action-start";
+            btnStart.removeAttribute('data-i18n');
             btnStart.replaceChildren(window.ATM.dom.svg('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>'));
             btnStart.setAttribute('data-i18n-title', 'card.retranslate');
             btnStart.title = t('card.retranslate');
