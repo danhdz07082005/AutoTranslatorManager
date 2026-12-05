@@ -633,9 +633,11 @@ window.ATM.Settings = (function() {
 
             if (isReady) {
                 statusBadge.className = 'badge configured';
+                statusBadge.setAttribute('data-i18n', 'plugins.key_configured');
                 statusBadge.textContent = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_configured') : 'Configured';
             } else {
                 statusBadge.className = 'badge not-configured';
+                statusBadge.setAttribute('data-i18n', 'plugins.key_not_configured');
                 statusBadge.textContent = window.ATM.i18n ? window.ATM.i18n.t('plugins.key_not_configured') : 'Key Not Set';
             }
         }
